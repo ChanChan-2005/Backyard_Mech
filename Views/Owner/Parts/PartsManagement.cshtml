@@ -18,6 +18,7 @@
     var canCreateInventory = await PermissionService.HasPermissionAsync(userRole, "Parts Management", "Create");
     var canEditInventory = await PermissionService.HasPermissionAsync(userRole, "Parts Management", "Edit");
     var canDeleteInventory = await PermissionService.HasPermissionAsync(userRole, "Parts Management", "Delete");
+    var canManageStockTransactions = Backyard_Mech.Services.OwnerPermissionCatalog.CanAccessAction(permissionCodes, "ManageStockTransactions");
     var canManageProductListings = canEditInventory || canDeleteInventory;
 }
 
@@ -250,6 +251,10 @@
                                         data-part-price="@(part.UnitPrice?.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                                         data-part-quantity="@part.QuantityOnHand"
                                         data-part-threshold="@part.ReorderThreshold">Edit</button>
+                                }
+                                @if (canManageStockTransactions && part.Status != "Discontinued")
+                                {
+                                    <a class="parts-small-button parts-add-stock-action" data-table-action-text asp-controller="Owner" asp-action="SparesAllocation" asp-route-partId="@part.PartId" asp-route-receive="1">Add Stock</a>
                                 }
                                 <a class="parts-small-button" href="/Owner/PartAuditLog/@skuSlug">Log</a>
                                 @if (canDeleteInventory)

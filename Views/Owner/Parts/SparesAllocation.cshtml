@@ -5,6 +5,8 @@
     Layout = "_AppLayout"; ViewData["Title"] = ViewData["PageTitle"] = "Parts Transactions"; ViewData["ActiveNav"] = "Parts Management";
     var grants = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
     bool Can(string action) => grants.Contains("*") || grants.Contains(Backyard_Mech.Services.PermissionService.BuildPermissionCode("Inventory", action));
+    var openReceiveStock = Can("Create") && Backyard_Mech.Services.OwnerPermissionCatalog.CanAccessAction(grants, "ManageStockTransactions") &&
+        string.Equals(Context.Request.Query["receive"].ToString(), "1", StringComparison.Ordinal);
 }
 <div class="repair-page">
     <div class="repair-toolbar"><a class="app-action-link" href="/Owner/PartsManagement">Inventory Registry</a>@if(Can("Create")) { <button type="button" class="primary" data-dialog-open="stock-0">Add Movement</button> }</div>
@@ -63,4 +65,8 @@ document.querySelectorAll('dialog[id^="stock-"] form').forEach(form => {
     movement.addEventListener('change', sync);
     sync();
 });
+@if (openReceiveStock)
+{
+    <text>document.getElementById('stock-0')?.showModal();</text>
+}
 </script>

@@ -115,6 +115,7 @@
       const cells = actionIndex >= 0 ? [row.cells[actionIndex]].filter(Boolean) : [...row.cells];
       cells.forEach(cell => {
         const actionControls = [...cell.querySelectorAll('a, button')].filter(control => {
+          if (control.hasAttribute('data-table-action-text')) return false;
           if (control.matches('[data-schedule-cell]')) return false;
           if (control.closest('table') !== table) return false;
           if (actionIndex >= 0) return true;
