@@ -214,9 +214,9 @@
 
 .wo-filter-card {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 16px;
-  align-items: center;
+  align-items: stretch;
   min-height: 54px;
   padding: 10px 13px;
   background: #fff;
@@ -224,12 +224,30 @@
   border-radius: 3px;
 }
 
-.wo-filter-left,
-.wo-filter-right {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
+.wo-filter-left {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+  min-width: 0;
+}
+
+.wo-filter-left > .app-search-control {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.wo-filter-left > .app-search-control > .wo-search-box {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.wo-filter-left .wo-filter-select {
+  width: auto;
+  min-width: 0;
 }
 
 .wo-search-box {
@@ -289,6 +307,8 @@
   padding-right: 28px;
   background: #fff;
 }
+.wo-filter-date-time { min-width: 0; }
+.wo-filter-date-time input.wo-select { min-width: 0; padding: 5px 8px; }
 
 .wo-panel {
   overflow: hidden;
@@ -799,7 +819,29 @@
 
 .wo-action-row {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.work-orders-shell .wo-action-row .wo-release-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.work-orders-shell .wo-action-row .wo-release-confirm input[type="checkbox"] {
+  display: block;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
 }
 
 .wo-matrix-table td:last-child,
@@ -1002,4 +1044,14 @@ body.app-shell-body .wo-modal-card .wo-modal-actions {
   .wo-filter-select {
     width: 100%;
   }
+
+  .wo-filter-left .wo-filter-select {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 1100px) {
+  .wo-filter-left { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wo-filter-left .wo-filter-date-time,
+  .wo-filter-left .wo-filter-sort { grid-column: span 1; }
 }

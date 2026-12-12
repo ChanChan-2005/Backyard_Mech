@@ -9,17 +9,18 @@
             <button class="customer-modal-close" type="button" data-customer-modal-close aria-label="Close">x</button>
         </header>
 
-        <form class="customer-modal-form" asp-controller="Owner" asp-action="EditCustomer" method="post">
+        <form class="customer-modal-form" asp-controller="Owner" asp-action="EditCustomer" method="post" data-customer-validated novalidate>
             @Html.AntiForgeryToken()
             <input name="CustomerId" type="hidden" data-edit-customer-field="id" value="0" />
+            @if (ViewData["CustomerDetailsReturnId"] is int returnCustomerId) { <input name="returnCustomerId" type="hidden" value="@returnCustomerId" /> }
             <div class="customer-form-grid">
                 <label>
                     <span data-required-label>First Name</span>
-                    <input name="FirstName" type="text" maxlength="120" value="" data-edit-customer-field="firstName" required />
+                    <input name="FirstName" type="text" maxlength="100" autocomplete="given-name" value="" data-edit-customer-field="firstName" required />
                 </label>
                 <label>
                     <span data-required-label>Last Name</span>
-                    <input name="LastName" type="text" maxlength="120" value="" data-edit-customer-field="lastName" required />
+                    <input name="LastName" type="text" maxlength="100" autocomplete="family-name" value="" data-edit-customer-field="lastName" required />
                 </label>
                 <label>
                     <span data-required-label>Mobile Phone</span>
@@ -27,15 +28,49 @@
                 </label>
                 <label>
                     <span data-required-label>Email Address</span>
-                    <input name="Email" type="email" maxlength="256" value="" data-edit-customer-field="email" required />
+                    <input name="Email" type="email" maxlength="254" autocomplete="email" value="" data-edit-customer-field="email" required />
                 </label>
-                <label class="customer-form-wide">
-                    <span data-required-label>Billing Address</span>
-                    <input name="StreetAddress" type="text" maxlength="250" value="" data-edit-customer-field="address" required />
+                <h3 class="customer-form-wide customer-address-heading">Customer address</h3>
+                <p class="customer-form-wide customer-legacy-address" data-edit-customer-legacy-address hidden></p>
+                <label>
+                    <span>Unit / suite (optional)</span>
+                    <input name="UnitNumber" type="text" maxlength="20" data-edit-customer-field="unitNumber" autocomplete="address-line2" />
+                </label>
+                <label>
+                    <span data-required-label>Street number</span>
+                    <input name="StreetNumber" type="text" maxlength="20" data-edit-customer-field="streetNumber" required />
+                </label>
+                <label>
+                    <span data-required-label>Street name</span>
+                    <input name="StreetName" type="text" maxlength="100" data-edit-customer-field="streetName" required />
+                </label>
+                <label>
+                    <span>Street type (optional)</span>
+                    <select name="StreetType" data-customer-street-type data-edit-customer-field="streetType"><option value="">None</option>@foreach (var type in Backyard_Mech.Services.CustomerContactOptions.StreetTypes) { <option value="@type.Code">@type.Name (@type.Code)</option> }<option value="OTHER">Other</option></select>
+                </label>
+                    <label data-customer-other-type-wrap hidden>
+                        <span data-required-label>Other street type</span>
+                        <input name="StreetTypeOther" type="text" maxlength="30" placeholder="Enter street type" data-customer-other-type data-edit-customer-field="streetTypeOther" />
+                    </label>
+                    <label>
+                        <span>Street direction (optional)</span>
+                        <select name="StreetDirection" data-edit-customer-field="streetDirection"><option value="">None</option>@foreach (var direction in Backyard_Mech.Services.CustomerContactOptions.Directions) { <option value="@direction.Code">@direction.Name (@direction.Code)</option> }</select>
+                    </label>
+                <label>
+                    <span data-required-label>City</span>
+                    <input name="City" type="text" maxlength="100" data-edit-customer-field="city" autocomplete="address-level2" required />
+                </label>
+                <label>
+                    <span data-required-label>Province / territory</span>
+                    <select name="Province" data-edit-customer-field="province" autocomplete="address-level1" required><option value="">Select province or territory</option>@foreach (var province in Backyard_Mech.Services.CustomerContactOptions.Provinces) { <option value="@province.Code">@province.Name (@province.Code)</option> }</select>
+                </label>
+                <label>
+                    <span data-required-label>Postal code</span>
+                    <input name="PostalCode" type="text" maxlength="7" data-edit-customer-field="postalCode" autocomplete="postal-code" required />
                 </label>
                 <label class="customer-form-wide">
                     <span>Internal Notes</span>
-                    <textarea maxlength="2000" name="Notes" rows="3" data-edit-customer-field="notes"></textarea>
+                    <textarea maxlength="1000" name="Notes" rows="3" data-customer-notes data-edit-customer-field="notes"></textarea><small class="customer-char-counter" data-customer-notes-count>0 / 1000</small>
                 </label>
             </div>
 

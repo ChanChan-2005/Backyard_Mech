@@ -82,6 +82,57 @@ body.app-shell-body .app-table-action-group form {
   margin: 0 !important;
 }
 
+body.app-shell-body .app-table-more-toggle[hidden] {
+  display: none !important;
+}
+
+body.app-shell-body .app-table-more-toggle {
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.app-table-more-menu:popover-open {
+  display: grid;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  gap: 2px;
+  min-width: 145px;
+  max-width: min(240px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 10px 28px #0f172a24;
+  z-index: 1000;
+}
+
+.app-table-more-menu a,
+.app-table-more-menu button,
+.app-table-more-menu form {
+  width: 100% !important;
+}
+
+body.app-shell-body .app-table-more-menu .app-table-icon-action {
+  display: flex !important;
+  justify-content: flex-start !important;
+  gap: 9px;
+  width: 100% !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 9px !important;
+  border: 0 !important;
+}
+
+.app-table-more-menu .app-table-icon-action::after {
+  content: attr(data-menu-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 body.app-shell-body #customers-table .customer-actions-cell {
   flex-wrap: nowrap !important;
   gap: 2px !important;

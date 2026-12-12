@@ -7,14 +7,17 @@ public class VehicleHistoryForm
     [Range(1, int.MaxValue)] public int VehicleId { get; set; }
     [Required] [StringLength(100)] public string Expected { get; set; } = "";
 }
-public class UpdateVehicleForm : VehicleHistoryForm
+public class UpdateVehicleForm : VehicleHistoryForm, IValidatableObject
 {
-    [Required, StringLength(100)] public string Make { get; set; } = "";
-    [Required, StringLength(100)] public string Model { get; set; } = "";
-    [Required, Range(1886, 9999)] public int? Year { get; set; }
-    [StringLength(50)] public string? Color { get; set; }
-    [Required, StringLength(40)] public string LicensePlate { get; set; } = "";
-    [Required, StringLength(40)] public string VIN { get; set; } = "";
+    [Required, StringLength(50)] public string Make { get; set; } = "";
+    [Required, StringLength(50)] public string Model { get; set; } = "";
+    [Required, RegularExpression("[0-9]{4}")] public string Year { get; set; } = "";
+    public int? ParsedYear => int.TryParse(Year, out var value) ? value : null;
+    [StringLength(30)] public string? Color { get; set; }
+    [Required, StringLength(10)] public string LicensePlate { get; set; } = "";
+    [Required, StringLength(17)] public string VIN { get; set; } = "";
+    public IEnumerable<ValidationResult> Validate(ValidationContext context) =>
+        Backyard_Mech.Services.VehicleInputRules.Validate(Make, Model, Year, Color, LicensePlate, VIN, null, validateVin: false);
 }
 public class TransferVehicleForm : VehicleHistoryForm
 {
@@ -24,7 +27,9 @@ public class TransferVehicleForm : VehicleHistoryForm
 }
 public class RecordOdometerForm : VehicleHistoryForm
 {
-    [Required, Range(0, int.MaxValue)] public int? Odometer { get; set; }
+    [Required, Range(0, 9999999)] public int? Odometer { get; set; }
+    public bool AuthorityVerified { get; set; }
+    [StringLength(500)] public string? CorrectionReason { get; set; }
 }
 public class CheckInAppointmentForm
 {

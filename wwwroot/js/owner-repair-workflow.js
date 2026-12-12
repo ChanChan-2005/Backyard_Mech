@@ -3,6 +3,7 @@
     document.querySelectorAll('[data-approved-task]').forEach(select => {
         const form = select.closest('form');
         const order = form.elements.WorkOrderId;
+        const mechanic = form.elements.EmployeeProfileId;
         const sync = () => {
             [...select.options].forEach(option => {
                 if (!option.value) return;
@@ -12,8 +13,16 @@
             form.elements.HourlyRate.value = select.selectedOptions[0]?.dataset.rate || '0';
         };
         order.addEventListener('change', sync);
+        const syncMechanic = () => {
+            if (Number(form.elements.ServiceEntryId?.value || 0) > 0) return;
+            const mechanicId = order.selectedOptions[0]?.dataset.mechanicId;
+            if (mechanicId && [...mechanic.options].some(option => option.value === mechanicId)) mechanic.value = mechanicId;
+            else if (order.value) mechanic.value = '';
+        };
+        order.addEventListener('change', syncMechanic);
         select.addEventListener('change', sync);
         sync();
+        syncMechanic();
     });
     document.addEventListener('click', event => {
         const opener = event.target.closest('[data-dialog-open]');
@@ -51,6 +60,12 @@
             if (empty) empty.hidden = lines.length > 0;
             form.querySelector('button[type="submit"]').disabled = lines.length === 0;
         };
+        const bindRemove = row => row.querySelector('[data-remove-line]')?.addEventListener('click', event => {
+            event.preventDefault();
+            row.remove();
+            reindex();
+            form.querySelector('[data-add-line]')?.focus();
+        });
         const sync = row => {
             const part = row.querySelector('[data-field="LineType"]').value === 'Part';
             row.querySelector('[data-part-select]').hidden = !part;
@@ -62,12 +77,7 @@
         };
         form.addEventListener('click', event => {
             if (event.target.closest('[data-add-line]') && rows.children.length < 100) {
-                rows.append(template.content.cloneNode(true)); reindex(); sync(rows.lastElementChild);
-            }
-            const remove = event.target.closest('[data-remove-line]');
-            if (remove) {
-                remove.closest('[data-estimate-line]').remove(); reindex();
-                form.querySelector('[data-add-line]').focus();
+                rows.append(template.content.cloneNode(true)); reindex(); sync(rows.lastElementChild); bindRemove(rows.lastElementChild);
             }
         });
         form.addEventListener('change', event => {
@@ -82,7 +92,33 @@
                 }
             }
         });
-        rows.querySelectorAll('[data-estimate-line]').forEach(sync); reindex();
+        rows.querySelectorAll('[data-estimate-line]').forEach(row => { sync(row); bindRemove(row); }); reindex();
+    });
+    document.querySelectorAll('.repair-dialog form').forEach(form => {
+        const method = form.querySelector('[data-payment-method]');
+        const amount = form.querySelector('[name="Amount"]');
+        const tendered = form.querySelector('[data-cash-tendered]');
+        const cashField = form.querySelector('[data-cash-payment]');
+        const referenceField = form.querySelector('[data-payment-reference]');
+        const change = form.querySelector('[data-cash-change]');
+        if (!method || !amount || !tendered || !cashField || !referenceField || !change) return;
+        const updateCash = () => {
+            const isCash = method.value === 'Cash';
+            cashField.hidden = !isCash;
+            tendered.required = isCash;
+            tendered.disabled = !isCash;
+            tendered.min = amount.value || '0.01';
+            referenceField.hidden = isCash;
+            referenceField.querySelector('input').required = !isCash;
+            const amountDue = Number(amount.value) || 0;
+            const cashReceived = Number(tendered.value) || 0;
+            change.hidden = !isCash || cashReceived < amountDue;
+            change.textContent = `Change due: CA$${Math.max(0, cashReceived - amountDue).toFixed(2)}`;
+        };
+        method.addEventListener('change', updateCash);
+        amount.addEventListener('input', updateCash);
+        tendered.addEventListener('input', updateCash);
+        updateCash();
     });
     document.querySelectorAll('[data-table-search]').forEach(input => input.addEventListener('searchcommit', event => {
         const table = document.getElementById(input.dataset.tableSearch);

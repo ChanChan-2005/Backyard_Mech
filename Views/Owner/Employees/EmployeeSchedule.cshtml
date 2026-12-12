@@ -7,6 +7,9 @@
     ViewData["PageSubtitle"] = "EMPLOYEES > SCHEDULE";
     ViewData["ActiveNav"] = "User Management";
     ViewData["ShellClass"] = "users-shell users-reference-shell";
+    var permissionCodes = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
+    var canEditSchedule = Backyard_Mech.Services.OwnerPermissionCatalog.CanAccessAction(permissionCodes, "SetEmployeeShift");
+    ViewData["CanEditSchedule"] = canEditSchedule;
 }
 
 @section BeforePageToolbar {
@@ -21,11 +24,15 @@
         <a class="users-icon-button" asp-action="EmployeeSchedule" asp-route-weekOffset="@(Model.WeekOffset - 1)" aria-label="Previous week">&lt;</a>
         <strong>@Model.PeriodLabel</strong>
         <a class="users-icon-button" asp-action="EmployeeSchedule" asp-route-weekOffset="@(Model.WeekOffset + 1)" aria-label="Next week">&gt;</a>
-        @if(await Permissions.HasPermissionAsync(Context.Session.GetString("UserRole"),"Employees","Edit")){<button class="users-button-blue" type="button" data-users-modal="add-shift">Add Shift</button>}
+        @if(canEditSchedule){<button class="users-button-blue" type="button" data-users-modal="add-shift">Add Shift</button>}
     </div>
 }
 
 <section class="users-reference-page users-schedule-reference">
+    @if (TempData["OwnerMessage"] is string message)
+    {
+        <div class="users-alert @(TempData["OwnerMessageTone"]?.ToString() == "error" ? "red" : "")" role="status">@message</div>
+    }
     <aside class="users-schedule-side">
         <article class="users-reference-card">
             <h3>@(Model.WeekOffset == 0 ? "Today's Coverage" : "Monday Coverage")</h3>
@@ -77,7 +84,16 @@
                         <td><strong>@employee.Name</strong><small>@employee.Role</small></td>
                         @foreach (var day in employee.Days)
                         {
-                            <td><span class="users-schedule-pill @(day.IsOff ? "off" : "")">@day.Label</span>@if(day.BreakLabel is not null){<small class="users-schedule-break">@day.BreakLabel</small>}</td>
+                            <td>
+                                <button class="users-schedule-cell" type="button" data-users-modal="add-shift" data-schedule-cell
+                                        data-schedule-employee-id="@employee.EmployeeProfileId" data-schedule-day="@day.DayOfWeek"
+                                        data-schedule-date="@day.Date.ToString("dddd, MMMM d, yyyy")" data-schedule-status="@day.Label"
+                                        data-schedule-exception="@day.ExceptionSummary"
+                                        aria-label="View @(employee.Name)'s schedule for @day.Date.ToString("dddd, MMMM d, yyyy")">
+                                    <span class="users-schedule-pill @(day.IsOff ? "off" : "")">@day.Label</span>
+                                    @if(day.BreakLabel is not null){<small class="users-schedule-break">@day.BreakLabel</small>}
+                                </button>
+                            </td>
                         }
                     </tr>
                 }

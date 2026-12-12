@@ -52,9 +52,9 @@ namespace Backyard_Mech.Services
         // Module View opens its navigation pages; other operations retain explicit grants.
         private static readonly HashSet<string> ModulePages = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Dashboard", "ServiceQueue", "CustomerVehicle", "VehicleHistory", "Appointments", "WorkOrderEvidencePhoto",
+            "Dashboard", "ServiceQueue", "CustomerVehicle", "VehicleHistory", "Appointments", "AppointmentMechanicAvailability", "WorkOrderEvidencePhoto",
             "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "Suppliers",
-            "ServiceCatalog", "LabourTimeTracking", "QualityControl", "ToolTracking", "InvoiceRegistry",
+            "ServiceCatalog", "LabourTimeTracking", "QualityControl", "ToolTracking", "InvoiceRegistry", "InvoicePaymentReceipt",
             "ArchiveRecords", "RecordsDisposition", "Reports", "Employees", "StaffAccounts", "Settings",
             "SupplierPostalCodeSuggestions"
         };
@@ -156,7 +156,7 @@ namespace Backyard_Mech.Services
                 "ServiceQueue" or "ServiceQueueDetails" => ("Service Queue", "View"),
                 "AssignQueueBay" or "AssignQueueMechanic" or "UpdateQueueStatus" => ("Service Queue", "Edit"),
 
-                "Appointments" => ("Appointments", "View"),
+                "Appointments" or "AppointmentMechanicAvailability" => ("Appointments", "View"),
                 "CreateAppointment" => ("Appointments", "Create"),
                 "EditAppointment" or "CheckInAppointment" => ("Appointments", "Edit"),
                 "CancelAppointment" => ("Appointments", "Edit"),
@@ -208,7 +208,7 @@ namespace Backyard_Mech.Services
                 "EditTool" or "ReturnEquipment" or "StartToolMaintenance" or "CompleteToolMaintenance" => ("Tools", "Edit"),
                 "ArchiveTool" or "SoftDeleteTool" => ("Tools", "Delete"),
 
-                "InvoiceRegistry" or "InvoiceDetails" => ("Invoices", "View"),
+                "InvoiceRegistry" or "InvoiceDetails" or "InvoicePaymentReceipt" => ("Invoices", "View"),
                 "GenerateInvoice" or "RecordPayment" => ("Invoices", "Create"),
                 "ApplyInvoiceAdjustment" or "IssueCreditAdjustment" => ("Invoices", "Edit"),
                 "IssueInvoice" or "AddInvoicePayment" => ("Invoices", "Create"),
@@ -221,7 +221,7 @@ namespace Backyard_Mech.Services
 
                 "Employees" or "ArchivedEmployees" or "SoftDeletedEmployees" or "EmployeeDetails" or "EmployeeAccountDetails" or "EmployeeSecurityActivity" or "EmployeeSchedule" or "EmployeeAvailability" or "EmployeePerformance" => ("Employees", "View"),
                 "AddEmployee" => ("Employees", "Create"),
-                "EditEmployee" or "RestoreEmployee" or "SetEmployeeShift" or "SaveEmployeeAvailability" => ("Employees", "Edit"),
+                "EditEmployee" or "RestoreEmployee" or "SetEmployeeShift" or "SaveEmployeeAvailability" or "RecordWorkOrderCustomerRating" => ("Employees", "Edit"),
                 "ArchiveEmployee" or "SoftDeleteEmployee" => ("Employees", "Delete"),
 
                 "Reports" or "AuditLogReport" or "SalesRevenueReport" or "LabourProductivityReport" or "BayUtilizationReport" or "InventoryValueReport" or "LowStockPartsReport" or "ToolLossesReport" or "ProfitabilityReport" or "ExportReport" => ("Reports", "View"),

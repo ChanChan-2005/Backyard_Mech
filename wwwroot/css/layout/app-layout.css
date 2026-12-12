@@ -182,6 +182,8 @@ body.app-shell-body {
 .app-page-back-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
 }
 

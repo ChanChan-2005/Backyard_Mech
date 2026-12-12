@@ -10,6 +10,15 @@ namespace Backyard_Mech.Data
         {
             await dbContext.Database.EnsureCreatedAsync();
             await EnsureBusinessSchemaAsync(dbContext);
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF COL_LENGTH(N'dbo.Payment', N'AmountTendered') IS NULL ALTER TABLE dbo.Payment ADD AmountTendered decimal(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Payment', N'ChangeGiven') IS NULL ALTER TABLE dbo.Payment ADD ChangeGiven decimal(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Payment', N'ReceiptNumber') IS NULL ALTER TABLE dbo.Payment ADD ReceiptNumber nvarchar(160) NULL;
+                EXEC(N'UPDATE dbo.Payment SET ReceiptNumber = CONCAT(N''RCP-'', PaymentId) WHERE ReceiptNumber IS NULL AND Amount > 0;');
+                """);
+            await EnsureVehicleValidationSchemaAsync(dbContext);
+            await EnsureWorkOrderRatingsSchemaAsync(dbContext);
+            await BackfillLegacyCustomerAddressesAsync(dbContext);
             await dbContext.Database.ExecuteSqlRawAsync("IF NOT EXISTS (SELECT 1 FROM dbo.TaxRate) INSERT INTO dbo.TaxRate (Description, Rate, EffectiveFrom, EffectiveTo) VALUES (N'Harmonized Sales Tax', 0.15, '2026-07-01T00:00:00', NULL);");
             await dbContext.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.InvoiceNumberCounter', N'U') IS NOT NULL
@@ -87,6 +96,31 @@ namespace Backyard_Mech.Data
         private static async Task EnsureBusinessSchemaAsync(ApplicationDbContext dbContext)
         {
             await dbContext.Database.ExecuteSqlRawAsync("IF OBJECT_ID(N'dbo.Users', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Users', N'IsBlocked') IS NULL ALTER TABLE dbo.Users ADD IsBlocked BIT NOT NULL CONSTRAINT DF_Users_IsBlocked DEFAULT (0);");
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Customer', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.Customer', N'UnitNumber') IS NULL ALTER TABLE dbo.Customer ADD UnitNumber nvarchar(20) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'StreetNumber') IS NULL ALTER TABLE dbo.Customer ADD StreetNumber nvarchar(20) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'StreetName') IS NULL ALTER TABLE dbo.Customer ADD StreetName nvarchar(150) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'StreetType') IS NULL ALTER TABLE dbo.Customer ADD StreetType nvarchar(30) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'StreetDirection') IS NULL ALTER TABLE dbo.Customer ADD StreetDirection nvarchar(2) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'CountryCode') IS NULL ALTER TABLE dbo.Customer ADD CountryCode nvarchar(2) NOT NULL CONSTRAINT DF_Customer_CountryCode DEFAULT (N'CA') WITH VALUES;
+                END;
+                """);
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Customer', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.Customer', N'FirstName') > 200 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(FirstName) > 100) ALTER TABLE dbo.Customer ALTER COLUMN FirstName nvarchar(100) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'LastName') > 200 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(LastName) > 100) ALTER TABLE dbo.Customer ALTER COLUMN LastName nvarchar(100) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'Email') > 508 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(Email) > 254) ALTER TABLE dbo.Customer ALTER COLUMN Email nvarchar(254) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'Phone') > 40 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(Phone) > 20) ALTER TABLE dbo.Customer ALTER COLUMN Phone nvarchar(20) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'StreetName') > 200 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(StreetName) > 100) ALTER TABLE dbo.Customer ALTER COLUMN StreetName nvarchar(100) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'City') > 200 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(City) > 100) ALTER TABLE dbo.Customer ALTER COLUMN City nvarchar(100) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'Province') > 4 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(Province) > 2) ALTER TABLE dbo.Customer ALTER COLUMN Province nvarchar(2) NULL;
+                    IF COL_LENGTH(N'dbo.Customer', N'PostalCode') > 14 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(PostalCode) > 7) ALTER TABLE dbo.Customer ALTER COLUMN PostalCode nvarchar(7) NULL;
+                    IF (SELECT max_length FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Customer') AND name = N'Notes') <> 2000 AND NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE LEN(Notes) > 1000) ALTER TABLE dbo.Customer ALTER COLUMN Notes nvarchar(1000) NULL;
+                END;
+                """);
             await dbContext.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.Service', N'U') IS NOT NULL
                 BEGIN
@@ -395,6 +429,89 @@ namespace Backyard_Mech.Data
                         WHERE BayNumber IS NULL OR LTRIM(RTRIM(BayNumber)) = N'''';');
                 END;
                 """);
+        }
+
+        private static async Task EnsureWorkOrderRatingsSchemaAsync(ApplicationDbContext dbContext)
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.WorkOrderCustomerRating', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.WorkOrderCustomerRating (
+                        WorkOrderCustomerRatingId int IDENTITY(1,1) NOT NULL CONSTRAINT PK_WorkOrderCustomerRating PRIMARY KEY,
+                        WorkOrderId int NOT NULL,
+                        RatingValue int NOT NULL,
+                        Comment nvarchar(1000) NULL,
+                        RecordedUtc datetime2 NOT NULL CONSTRAINT DF_WorkOrderCustomerRating_RecordedUtc DEFAULT (SYSUTCDATETIME()),
+                        RecordedByName nvarchar(120) NULL,
+                        CONSTRAINT FK_WorkOrderCustomerRating_WorkOrder FOREIGN KEY (WorkOrderId) REFERENCES dbo.WorkOrder(WorkOrderId),
+                        CONSTRAINT CK_WorkOrderCustomerRating_Value CHECK (RatingValue BETWEEN 1 AND 5),
+                        CONSTRAINT UX_WorkOrderCustomerRating_WorkOrder UNIQUE (WorkOrderId)
+                    );
+                END;
+                """);
+        }
+
+        private static async Task EnsureVehicleValidationSchemaAsync(ApplicationDbContext dbContext)
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.VehicleOdometerHistory', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.VehicleOdometerHistory', N'IsCorrection') IS NULL
+                        ALTER TABLE dbo.VehicleOdometerHistory ADD IsCorrection BIT NOT NULL CONSTRAINT DF_VehicleOdometerHistory_IsCorrection DEFAULT (0) WITH VALUES;
+                    IF COL_LENGTH(N'dbo.VehicleOdometerHistory', N'CorrectionReason') IS NULL
+                        ALTER TABLE dbo.VehicleOdometerHistory ADD CorrectionReason NVARCHAR(500) NULL;
+                END;
+                """);
+            // Narrow only when existing records fit. Older values remain untouched and can be corrected later.
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Vehicle', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.Vehicle', N'Make') > 100 AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE LEN(Make) > 50)
+                        ALTER TABLE dbo.Vehicle ALTER COLUMN Make NVARCHAR(50) NULL;
+                    IF COL_LENGTH(N'dbo.Vehicle', N'Model') > 100 AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE LEN(Model) > 50)
+                        ALTER TABLE dbo.Vehicle ALTER COLUMN Model NVARCHAR(50) NULL;
+                    IF COL_LENGTH(N'dbo.Vehicle', N'Color') > 60 AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE LEN(Color) > 30)
+                        ALTER TABLE dbo.Vehicle ALTER COLUMN Color NVARCHAR(30) NULL;
+                    IF COL_LENGTH(N'dbo.Vehicle', N'LicensePlate') > 20 AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE LEN(LicensePlate) > 10)
+                        ALTER TABLE dbo.Vehicle ALTER COLUMN LicensePlate NVARCHAR(10) NULL;
+                    IF COL_LENGTH(N'dbo.Vehicle', N'VIN') > 34 AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE LEN(VIN) > 17)
+                        ALTER TABLE dbo.Vehicle ALTER COLUMN VIN NVARCHAR(17) NULL;
+                END;
+                """);
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.Vehicle', N'U') IS NOT NULL
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Vehicle') AND name = N'IX_Vehicle_VIN')
+                       AND NOT EXISTS (SELECT 1 FROM dbo.Vehicle WHERE VIN IS NOT NULL GROUP BY VIN HAVING COUNT(*) > 1)
+                        CREATE UNIQUE INDEX IX_Vehicle_VIN ON dbo.Vehicle(VIN) WHERE VIN IS NOT NULL;
+                    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.Vehicle') AND name = N'CK_Vehicle_Odometer_Max')
+                        ALTER TABLE dbo.Vehicle WITH NOCHECK ADD CONSTRAINT CK_Vehicle_Odometer_Max CHECK (Odometer IS NULL OR Odometer <= 9999999);
+                    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.Vehicle') AND name = N'CK_Vehicle_Year_Valid')
+                        ALTER TABLE dbo.Vehicle WITH NOCHECK ADD CONSTRAINT CK_Vehicle_Year_Valid CHECK (Year IS NULL OR Year BETWEEN 1900 AND 9999);
+                END;
+                """);
+        }
+
+        private static async Task BackfillLegacyCustomerAddressesAsync(ApplicationDbContext dbContext)
+        {
+            var customers = await dbContext.Customers
+                .Where(customer => customer.StreetName == null && customer.StreetAddress != null)
+                .ToListAsync();
+            foreach (var customer in customers)
+            {
+                if (!CustomerAddress.TryParseLegacyStreet(customer.StreetAddress, out var parts) || parts is null) continue;
+                customer.UnitNumber = parts.UnitNumber;
+                customer.StreetNumber = parts.StreetNumber;
+                customer.StreetName = parts.StreetName;
+                customer.StreetType = parts.StreetType;
+                customer.StreetAddress = null;
+            }
+            foreach (var customer in await dbContext.Customers.Where(x => x.StreetType != null).ToListAsync())
+            {
+                var standardized = CustomerContactOptions.StandardizeStreetType(customer.StreetType);
+                if (customer.StreetType != standardized) customer.StreetType = standardized;
+            }
+            await dbContext.SaveChangesAsync();
         }
     }
 }

@@ -48,7 +48,7 @@
             <button type="submit" class="primary">Record Decision</button></form></section>
     }
     <section class="repair-section"><h2>Revision History</h2><div class="repair-table-wrap"><table><thead><tr><th>Revision</th><th>Created</th><th>By</th><th>Reason</th><th>Status</th><th>Total</th></tr></thead><tbody>
-        @foreach(var row in Model.Revisions) { <tr><td>@row.RevisionNumber</td><td>@row.CreatedUtc.ToString("g") UTC</td><td>@row.CreatedByName</td><td>@row.RevisionReason</td><td>@row.EstimateStatus</td><td>@CurrencyDisplay.Cad(row.Total)</td></tr> }
+        @foreach(var row in Model.Revisions) { <tr><td>@row.RevisionNumber</td><td>@(GarageClock.Local(row.CreatedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt")) local time</td><td>@row.CreatedByName</td><td>@row.RevisionReason</td><td>@row.EstimateStatus</td><td>@CurrencyDisplay.Cad(row.Total)</td></tr> }
     </tbody></table></div></section>
 </div>
 <script>

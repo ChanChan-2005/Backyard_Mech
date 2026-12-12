@@ -2,15 +2,22 @@
 @inject Backyard_Mech.Services.PermissionService Permissions
 @{
     Layout = "_AppLayout";
-    ViewData["Title"] = "Work Orders";
-    ViewData["PageTitle"] = "Work Orders";
+    ViewData["Title"] = "Work Order and Assignment";
+    ViewData["PageTitle"] = "Work Order and Assignment";
     ViewData["PageSubtitle"] = "MAIN QUEUE";
     ViewData["ActiveNav"] = "Work Order and Assignment";
     ViewData["ShellClass"] = "work-orders-shell";
 
     var workOrders = Model ?? Array.Empty<WorkOrderListItem>();
 
-    var statusFilters = workOrders.Select(order => order.Status).Distinct().OrderBy(status => status);
+    var knownWorkOrderStatuses = new[]
+    {
+        "Pending", "In Progress", "Paused", "Pending QC", "In Repair",
+        "Ready for Pickup", "Picked Up", "Completed", "Cancelled"
+    };
+    var statusFilters = knownWorkOrderStatuses
+        .Concat(workOrders.Select(order => order.Status).Where(status => !string.IsNullOrWhiteSpace(status)))
+        .Distinct(StringComparer.OrdinalIgnoreCase);
     var mechanicFilters = workOrders.Select(order => order.Mechanic).Distinct().OrderBy(mechanic => mechanic);
 }
 
@@ -73,9 +80,15 @@
                     }
                 </select>
             </label>
-        </div>
-        <div class="wo-filter-right">
-            <label class="wo-filter-select">
+            <label class="wo-filter-select wo-filter-date-time">
+                <span>Expected from</span>
+                <input id="workOrderExpectedFrom" class="wo-select" type="datetime-local" aria-label="Filter expected completion from" />
+            </label>
+            <label class="wo-filter-select wo-filter-date-time">
+                <span>Expected to</span>
+                <input id="workOrderExpectedTo" class="wo-select" type="datetime-local" aria-label="Filter expected completion to" />
+            </label>
+            <label class="wo-filter-select wo-filter-sort">
                 <span>Sort</span>
                 <select id="workOrderSort" class="wo-select" aria-label="Sort work orders">
                     <option value="expected">Expected completion</option>
@@ -111,6 +124,7 @@
                         data-mechanic="@order.Mechanic"
                         data-priority="@order.Priority"
                         data-sort-order="@order.SortOrder"
+                        data-expected="@(order.ExpectedDateTime?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                         data-customer="@order.Customer">
                         <td><a class="wo-link" href="/Owner/WorkOrderDetails/@order.Id.ToLowerInvariant()">@order.Id</a></td>
                         <td><strong>@order.Customer</strong></td>
@@ -152,10 +166,12 @@
             const statusFilter = document.getElementById("workOrderStatusFilter");
             const mechanicFilter = document.getElementById("workOrderMechanicFilter");
             const sortSelect = document.getElementById("workOrderSort");
+            const expectedFrom = document.getElementById("workOrderExpectedFrom");
+            const expectedTo = document.getElementById("workOrderExpectedTo");
             const resultCount = document.getElementById("workOrderResultCount");
             const tableBody = document.querySelector("[data-work-order-row]")?.closest("tbody");
 
-            if (!searchInput || !statusFilter || !mechanicFilter || !sortSelect || !resultCount || !tableBody) {
+            if (!searchInput || !statusFilter || !mechanicFilter || !sortSelect || !expectedFrom || !expectedTo || !resultCount || !tableBody) {
                 return;
             }
 
@@ -168,6 +184,8 @@
             const applyFilters = () => {
                 const selectedStatus = statusFilter.value;
                 const selectedMechanic = mechanicFilter.value;
+                const selectedExpectedFrom = expectedFrom.value;
+                const selectedExpectedTo = expectedTo.value;
                 const sortMode = sortSelect.value;
                 let visibleCount = 0;
 
@@ -191,7 +209,10 @@
                         const matchesSearch = !searchTerm || (row.dataset.search || "").includes(searchTerm);
                         const matchesStatus = !selectedStatus || row.dataset.status === selectedStatus;
                         const matchesMechanic = !selectedMechanic || row.dataset.mechanic === selectedMechanic;
-                        const isVisible = matchesSearch && matchesStatus && matchesMechanic;
+                        const expected = row.dataset.expected || "";
+                        const matchesExpectedFrom = !selectedExpectedFrom || (expected && expected >= selectedExpectedFrom);
+                        const matchesExpectedTo = !selectedExpectedTo || (expected && expected <= selectedExpectedTo);
+                        const isVisible = matchesSearch && matchesStatus && matchesMechanic && matchesExpectedFrom && matchesExpectedTo;
 
                         row.hidden = !isVisible;
                         tableBody.appendChild(row);
@@ -205,9 +226,10 @@
             };
 
             searchInput.addEventListener("searchcommit", event => { searchTerm = event.detail.value.toLowerCase(); applyFilters(); });
-            [statusFilter, mechanicFilter, sortSelect].forEach(control => {
+            [statusFilter, mechanicFilter, sortSelect, expectedFrom, expectedTo].forEach(control => {
                 control.addEventListener("change", applyFilters);
             });
+            [expectedFrom, expectedTo].forEach(control => control.addEventListener("input", applyFilters));
 
             applyFilters();
         })();

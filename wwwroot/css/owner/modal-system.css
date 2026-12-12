@@ -357,7 +357,6 @@ body.app-shell-body .app-modal[role="dialog"][aria-modal="true"].app-notificatio
 body.app-shell-body .app-modal[role="dialog"][aria-modal="true"].app-notification-card footer { grid-column: 1 / -1; padding: 16px 0 0; }
 body.app-shell-body .app-modal[role="dialog"][aria-modal="true"].app-notification-card p { margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere; }
 body.app-shell-body .app-modal[role="dialog"][aria-modal="true"] .app-notification-close { position: static; min-width: 36px; width: 36px; min-height: 36px; height: 36px; padding: 0; }
-.modal-required-indicator { margin-left: 3px; color: #dc2626; font-weight: 700; }
 
 @media (max-width: 600px) {
   body.app-shell-body .app-modal[role="dialog"][aria-modal="true"] {

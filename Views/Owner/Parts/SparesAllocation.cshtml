@@ -32,10 +32,10 @@
             <a class="app-action-link" href="/Owner/SparesAllocation">Reset</a>
         </form>
     </section>
-    <section class="repair-section"><h2>Stock Movement History</h2><div class="repair-table-wrap"><table><thead><tr><th>Date (UTC)</th><th>Part</th><th>Supplier</th><th>Work order</th><th>Movement</th><th>Qty</th><th>By</th><th>Notes</th><th>Actions</th></tr></thead><tbody>
+    <section class="repair-section"><h2>Stock Movement History</h2><div class="repair-table-wrap"><table><thead><tr><th>Date (local time)</th><th>Part</th><th>Supplier</th><th>Work order</th><th>Movement</th><th>Qty</th><th>By</th><th>Notes</th><th>Actions</th></tr></thead><tbody>
     @foreach(var row in Model.Movements) {
         var editable = row.TransactionType is not ("Voided" or "Sold") && (!row.WorkOrderId.HasValue || Model.Orders.Any(x => x.WorkOrderId == row.WorkOrderId && x.WorkOrderStatus is not ("Cancelled" or "Completed" or "Ready for Pickup" or "Picked Up" or "Pending QC")));
-        <tr><td>@row.PerformedUtc.ToString("g")</td><td>@Model.Parts.FirstOrDefault(x => x.PartId == row.PartId)?.Name</td><td>@Model.Suppliers.FirstOrDefault(x => x.SupplierId == row.SupplierId)?.SupplierName</td><td>@(row.WorkOrderId.HasValue ? $"WO-{row.WorkOrderId}" : "None")</td><td>@row.TransactionType</td><td>@row.Quantity</td><td>@row.PerformedByName</td><td>@row.Notes</td><td><div class="repair-actions">
+        <tr><td>@(GarageClock.Local(row.PerformedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt"))</td><td>@Model.Parts.FirstOrDefault(x => x.PartId == row.PartId)?.Name</td><td>@Model.Suppliers.FirstOrDefault(x => x.SupplierId == row.SupplierId)?.SupplierName</td><td>@(row.WorkOrderId.HasValue ? $"WO-{row.WorkOrderId}" : "None")</td><td>@row.TransactionType</td><td>@row.Quantity</td><td>@row.PerformedByName</td><td>@row.Notes</td><td><div class="repair-actions">
         @if(editable && Can("Edit")) { <button type="button" data-dialog-open="stock-@row.PartTransactionId">Edit</button> }
         @if(editable && Can("Delete")) { <button type="button" data-dialog-open="reverse-stock-@row.PartTransactionId">Reverse</button> }
         </div></td></tr>

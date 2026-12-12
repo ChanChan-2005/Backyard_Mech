@@ -17,8 +17,8 @@
         }
         </tbody></table></div>
     </section>
-    <section class="repair-section"><h2>Inspection History</h2><div class="repair-table-wrap"><table><thead><tr><th>Work order</th><th>Inspected (UTC)</th><th>Inspector</th><th>Result</th><th></th></tr></thead><tbody>
-    @foreach(var check in Model.Checks) { <tr><td>WO-@check.WorkOrderId</td><td>@check.PerformedUtc.ToString("g")</td><td>@check.InspectorName</td><td>@(check.Passed == true ? "Passed" : check.Passed == false ? "Failed" : "Voided")</td><td><a class="app-action-link" href="/Owner/InspectionResult/@check.QualityCheckId">View</a></td></tr> }
+    <section class="repair-section"><h2>Inspection History</h2><div class="repair-table-wrap"><table><thead><tr><th>Work order</th><th>Inspected (local time)</th><th>Inspector</th><th>Result</th><th></th></tr></thead><tbody>
+    @foreach(var check in Model.Checks) { <tr><td>WO-@check.WorkOrderId</td><td>@(GarageClock.Local(check.PerformedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt")) local time</td><td>@check.InspectorName</td><td>@(check.Passed == true ? "Passed" : check.Passed == false ? "Failed" : "Voided")</td><td><a class="app-action-link" href="/Owner/InspectionResult/@check.QualityCheckId">View</a></td></tr> }
     @if(Model.Checks.Count == 0) { <tr><td colspan="5">No inspections recorded.</td></tr> }
     </tbody></table></div></section>
 </div>

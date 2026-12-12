@@ -2,8 +2,8 @@
 @inject Backyard_Mech.Services.PermissionService IntakePermissions
 @{
     Layout = "_AppLayout";
-    ViewData["Title"] = "Customers and Vehicles";
-    ViewData["PageTitle"] = "Customers and Vehicles";
+    ViewData["Title"] = "Customer and Vehicle";
+    ViewData["PageTitle"] = "Customer and Vehicle";
     ViewData["PageSubtitle"] = "";
     ViewData["ActiveNav"] = "Customer and Vehicle";
 
@@ -24,6 +24,7 @@
 }
 
 <section class="customer-page">
+    <link rel="stylesheet" href="~/css/owner/vehicle-validation.css" asp-append-version="true" />
     <nav class="customer-module-tabs" aria-label="Customer and vehicle sections">
         <a class="is-active" aria-current="page" asp-action="CustomerVehicle">Customers</a>
         @if (canViewVehicles) { <a asp-action="VehicleHistory">Vehicle Records</a> }
@@ -96,7 +97,15 @@
                                             data-phone="@customer.Phone"
                                             data-email="@customer.Email"
                                             data-address="@customer.StreetAddress"
-                                        data-notes="@customer.Notes">Edit</button>
+                                            data-unit-number="@customer.UnitNumber"
+                                            data-street-number="@customer.StreetNumber"
+                                            data-street-name="@customer.StreetName"
+                                            data-street-type="@customer.StreetType"
+                                            data-street-direction="@customer.StreetDirection"
+                                            data-city="@customer.City"
+                                            data-province="@customer.Province"
+                                            data-postal-code="@customer.PostalCode"
+                                            data-notes="@customer.Notes">Edit</button>
                                     @if (canDeleteCustomers)
                                     {
                                         <form asp-action="ArchiveCustomer" method="post" data-confirm="Archive this customer? Their history will be preserved." data-confirm-title="Archive customer" data-confirm-action="Archive">
@@ -117,7 +126,7 @@
     </div>
 
     <footer class="customer-table-footer">
-        <span data-customer-page-summary>Showing 1-8 of @customers.Count customers</span>
+        <span data-customer-page-summary>Showing @(customers.Count == 0 ? "0 of 0" : $"1-{Math.Min(4, customers.Count)} of {customers.Count}") customers</span>
         <nav class="customer-pagination" aria-label="Customer pagination">
             <button type="button" data-customer-page="prev">Previous</button>
             <span data-customer-page-buttons></span>
@@ -132,9 +141,10 @@
 
 @section Scripts {
     @await Html.PartialAsync("_CustomerModalScripts")
+    <script src="~/js/vehicle-form-validation.js" asp-append-version="true"></script>
     <script>
         (() => {
-            const pageSize = 8;
+            const pageSize = 4;
             const rows = Array.from(document.querySelectorAll("[data-customer-row]"));
             const searchInput = document.querySelector("[data-customer-search]");
             const searchButton = document.querySelector("[data-customer-search-button]");
@@ -144,7 +154,7 @@
             const nextButton = document.querySelector("[data-customer-page='next']");
             let currentPage = 1;
 
-            if (!rows.length || !searchInput || !summary || !pageButtons || !previousButton || !nextButton) {
+            if (!searchInput || !summary || !pageButtons || !previousButton || !nextButton) {
                 return;
             }
 
@@ -166,12 +176,13 @@
                     row.hidden = !visibleRows.has(row);
                 });
 
-                pageButtons.innerHTML = "";
+                pageButtons.replaceChildren();
                 for (let page = 1; page <= totalPages; page += 1) {
                     const button = document.createElement("button");
                     button.type = "button";
                     button.textContent = String(page);
                     button.classList.toggle("active", page === currentPage);
+                    if (page === currentPage) button.setAttribute("aria-current", "page");
                     button.addEventListener("click", () => {
                         currentPage = page;
                         renderPagination();

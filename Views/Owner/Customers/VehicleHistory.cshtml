@@ -7,6 +7,7 @@
 }
 <link rel="stylesheet" href="~/css/owner/settings/owner-master-data.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/owner/vehicle-intake.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/owner/vehicle-validation.css" asp-append-version="true" />
 <section class="master-data intake-page vehicle-records-page">
     <nav class="customer-module-tabs" aria-label="Customer and vehicle sections">
         <a asp-action="CustomerVehicle">Customers</a>
@@ -36,39 +37,39 @@
     @if(v is not null){
         <header class="master-toolbar"><h2>@v.LicensePlate: @v.Year @v.Make @v.Model</h2></header>
         <h3>Ownership History</h3>
-        <div class="master-table-wrap"><table><thead><tr><th>Owner</th><th>From (UTC)</th><th>Until (UTC)</th></tr></thead><tbody>
-        @foreach(var o in Model.Owners){<tr><td>@o.OwnerFirstName @o.OwnerMiddleName @o.OwnerLastName</td><td>@o.OwnershipStartUtc?.ToString("yyyy-MM-dd HH:mm")</td><td>@(o.OwnershipEndUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Current owner")</td></tr>}
+        <div class="master-table-wrap"><table><thead><tr><th>Owner</th><th>From (local time)</th><th>Until (local time)</th></tr></thead><tbody>
+        @foreach(var o in Model.Owners){<tr><td>@o.OwnerFirstName @o.OwnerMiddleName @o.OwnerLastName</td><td>@(GarageClock.Local(o.OwnershipStartUtc, GarageConfiguration)?.ToString("MMM d, yyyy h:mm tt"))</td><td>@(GarageClock.Local(o.OwnershipEndUtc, GarageConfiguration)?.ToString("MMM d, yyyy h:mm tt") ?? "Current owner")</td></tr>}
         </tbody></table></div>
         <h3>Odometer History</h3>
-        <div class="master-table-wrap"><table><thead><tr><th>Recorded (UTC)</th><th>Odometer</th><th>Recorded by</th><th>Visit</th></tr></thead><tbody>
-        @foreach(var r in Model.Readings){<tr><td>@r.RecordedUtc.ToString("yyyy-MM-dd HH:mm")</td><td>@r.Odometer?.ToString("N0")</td><td>@r.RecordedByName</td><td>@(r.AppointmentId.HasValue ? $"APT-{r.AppointmentId}" : "Vehicle record")</td></tr>}
+        <div class="master-table-wrap"><table><thead><tr><th>Recorded (local time)</th><th>Odometer</th><th>Recorded by</th><th>Visit</th></tr></thead><tbody>
+        @foreach(var r in Model.Readings){<tr><td>@(GarageClock.Local(r.RecordedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt"))</td><td>@r.Odometer?.ToString("N0")@(r.IsCorrection ? " (correction)" : "")</td><td>@r.RecordedByName</td><td>@(r.AppointmentId.HasValue ? $"APT-{r.AppointmentId}" : "Vehicle record") @r.CorrectionReason</td></tr>}
         </tbody></table></div>
         @if(Model.Readings.Count == 0){<p>No recorded odometer history.</p>}
     }
 </section>
 @if(Model.CanCreate){
-<dialog id="register-vehicle" class="master-dialog vehicle-register-dialog app-modal" aria-labelledby="register-title" role="dialog" aria-modal="true"><form asp-action="AddVehicle" method="post">
+<dialog id="register-vehicle" class="master-dialog vehicle-register-dialog app-modal" aria-labelledby="register-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "register-vehicle" ? "true" : "false")"><form asp-action="AddVehicle" method="post" data-vehicle-form>
     <header class="master-toolbar"><div><h2 id="register-title">Add Vehicle</h2><p>Enter the vehicle details and select its owner.</p></div><button type="button" data-intake-close aria-label="Close">&#215;</button></header>
     <div class="master-fields">
-        <label class="master-wide"><span>Owner <span class="modal-required-indicator" aria-hidden="true">*</span></span><select name="CustomerId" required><option value="">Select customer</option>@foreach(var c in Model.Customers){<option value="@c.CustomerId">@c.FirstName @c.MiddleName @c.LastName (@c.Phone)</option>}</select><small class="vehicle-field-hint">Choose the customer this vehicle belongs to.</small></label>
-        <label><span>Make <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Make" required maxlength="100" placeholder="e.g., Toyota" /><small class="vehicle-field-hint">Vehicle manufacturer.</small></label><label><span>Model <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Model" required maxlength="100" placeholder="e.g., Corolla" /><small class="vehicle-field-hint">Model name or trim.</small></label>
-        <label><span>Model year <span class="modal-required-indicator" aria-hidden="true">*</span></span><input type="number" name="Year" required min="1886" max="@(DateTime.UtcNow.Year+1)" placeholder="e.g., 2022" /><small class="vehicle-field-hint">The vehicle’s model year.</small></label><label>Color<input name="Color" maxlength="50" placeholder="e.g., Silver" /><small class="vehicle-field-hint">Optional exterior color.</small></label>
-        <label><span>License plate <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="LicensePlate" required maxlength="50" placeholder="Enter plate number" /><small class="vehicle-field-hint">Enter the plate as shown on the vehicle.</small></label><label><span>VIN <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="VIN" required maxlength="50" placeholder="17-character vehicle ID" /><small class="vehicle-field-hint">Find it on the dashboard or driver’s door.</small></label>
-        <label>Odometer<input type="number" name="Odometer" min="0" max="2147483647" placeholder="e.g., 84520" /><small class="vehicle-field-hint">Current mileage; optional.</small></label>
+        <label class="master-wide"><span>Owner <span class="modal-required-indicator" aria-hidden="true">*</span></span><select name="CustomerId" required><option value="">Select customer</option>@foreach(var c in Model.Customers){<option value="@c.CustomerId" selected="@(Model.CustomerId == c.CustomerId)">@c.FirstName @c.MiddleName @c.LastName (@c.Phone)</option>}</select><small class="vehicle-field-hint">Choose the customer this vehicle belongs to.</small></label>
+        <label><span>Make <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Make" required maxlength="50" placeholder="e.g., Toyota" /><small class="vehicle-field-hint">Vehicle manufacturer.</small></label><label><span>Model <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Model" required maxlength="50" placeholder="e.g., Corolla" /><small class="vehicle-field-hint">Model name or trim.</small></label>
+        <label><span>Model year <span class="modal-required-indicator" aria-hidden="true">*</span></span><input type="text" name="Year" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" data-max-year="@(DateTime.Now.Year+1)" placeholder="e.g., 2022" /><small class="vehicle-field-hint">Four digits, 1900 to @(DateTime.Now.Year+1).</small></label><label>Color<input name="Color" maxlength="30" placeholder="e.g., Silver" /><small class="vehicle-field-hint">Optional exterior color.</small></label>
+        <label><span>License plate <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="LicensePlate" required maxlength="10" autocapitalize="characters" placeholder="Enter plate number" /><small class="vehicle-field-hint">Up to eight letters or digits; spaces and hyphens allowed.</small></label><label><span>VIN <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="VIN" required maxlength="17" autocapitalize="characters" placeholder="17-character vehicle ID" /><small class="vehicle-field-hint">17 characters with a valid check digit.</small></label>
+        <label>Odometer<input type="text" name="Odometer" maxlength="7" inputmode="numeric" pattern="[0-9]{0,7}" placeholder="e.g., 84520" /><small class="vehicle-field-hint">Current odometer reading in kilometres; optional.</small></label>
     </div><footer><button type="button" data-intake-close>Cancel</button><button class="master-primary">Save Vehicle</button></footer>
 </form></dialog>
 }
 @if(v is not null && Model.CanEdit && !v.IsArchived){
-<dialog id="edit-vehicle" class="master-dialog vehicle-register-dialog app-modal" aria-labelledby="edit-vehicle-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "edit-vehicle" ? "true" : "false")"><form asp-action="UpdateVehicle" method="post">
+<dialog id="edit-vehicle" class="master-dialog vehicle-register-dialog app-modal" aria-labelledby="edit-vehicle-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "edit-vehicle" ? "true" : "false")"><form asp-action="UpdateVehicle" method="post" data-vehicle-form data-original-vin="@v.VIN">
     <header class="master-toolbar"><div><h2 id="edit-vehicle-title">Edit Vehicle</h2><p>Update vehicle details without changing its ownership or odometer history.</p></div><button type="button" data-intake-close aria-label="Close">&#215;</button></header>
     <input type="hidden" name="VehicleId" value="@v.VehicleId" /><input type="hidden" name="Expected" value="@Model.Expected" />
     <div class="master-fields">
-        <label><span>Make <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Make" value="@v.Make" required maxlength="100" /></label>
-        <label><span>Model <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Model" value="@v.Model" required maxlength="100" /></label>
-        <label><span>Model year <span class="modal-required-indicator" aria-hidden="true">*</span></span><input type="number" name="Year" value="@v.Year" required min="1886" max="@(DateTime.UtcNow.Year+1)" /></label>
-        <label>Color<input name="Color" value="@v.Color" maxlength="50" /></label>
-        <label><span>License plate <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="LicensePlate" value="@v.LicensePlate" required maxlength="40" /></label>
-        <label><span>VIN <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="VIN" value="@v.VIN" required maxlength="40" /></label>
+        <label><span>Make <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Make" value="@v.Make" required maxlength="50" /></label>
+        <label><span>Model <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Model" value="@v.Model" required maxlength="50" /></label>
+        <label><span>Model year <span class="modal-required-indicator" aria-hidden="true">*</span></span><input type="text" name="Year" value="@v.Year" required maxlength="4" inputmode="numeric" pattern="[0-9]{4}" data-max-year="@(DateTime.Now.Year+1)" /></label>
+        <label>Color<input name="Color" value="@v.Color" maxlength="30" /></label>
+        <label><span>License plate <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="LicensePlate" value="@v.LicensePlate" required maxlength="10" autocapitalize="characters" /></label>
+        <label><span>VIN <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="VIN" value="@v.VIN" required maxlength="17" autocapitalize="characters" /></label>
     </div><footer><button type="button" data-intake-close>Cancel</button><button class="master-primary">Save Vehicle</button></footer>
 </form></dialog>
 <dialog id="transfer-owner" class="master-dialog app-modal" aria-labelledby="transfer-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "transfer-owner" ? "true" : "false")"><form asp-action="TransferVehicleOwnership" method="post">
@@ -79,11 +80,16 @@
     <label class="intake-check master-wide"><input type="checkbox" name="AuthorityVerified" value="true" required /> Ownership documents and authority to transfer verified</label></div>
     <footer><button type="button" data-intake-close>Cancel</button><button class="master-primary">Transfer Ownership</button></footer>
 </form></dialog>
-<dialog id="record-mileage" class="master-dialog master-confirm app-modal app-modal--compact" aria-labelledby="mileage-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "record-mileage" ? "true" : "false")"><form asp-action="RecordVehicleOdometer" method="post">
+<dialog id="record-mileage" class="master-dialog master-confirm app-modal app-modal--compact" aria-labelledby="mileage-title" role="dialog" aria-modal="true" data-intake-auto-open="@(Model.OpenAction == "record-mileage" ? "true" : "false")"><form asp-action="RecordVehicleOdometer" method="post" data-previous-odometer="@(v.Odometer ?? 0)">
     <header class="master-toolbar"><h2 id="mileage-title">Record Odometer</h2><button type="button" data-intake-close aria-label="Close">&#215;</button></header>
     <input type="hidden" name="VehicleId" value="@v.VehicleId" /><input type="hidden" name="Expected" value="@Model.Expected" />
-    <label>Odometer reading<input type="number" name="Odometer" min="@(v.Odometer ?? 0)" max="2147483647" required /></label>
+    <label>Odometer reading (km)<input type="text" name="Odometer" maxlength="7" inputmode="numeric" pattern="[0-9]{1,7}" required /></label>
+    <div data-odometer-correction hidden>
+        <label class="intake-check"><input type="checkbox" name="AuthorityVerified" value="true" /> I verified authority to correct this reading</label>
+        <label>Correction reason<textarea name="CorrectionReason" maxlength="500" minlength="10" placeholder="Explain why the previous reading was incorrect"></textarea></label>
+    </div>
     <footer><button type="button" data-intake-close>Cancel</button><button class="master-primary">Save Reading</button></footer>
 </form></dialog>
 }
 <script src="~/js/owner-vehicle-intake.js" asp-append-version="true"></script>
+<script src="~/js/vehicle-form-validation.js" asp-append-version="true"></script>

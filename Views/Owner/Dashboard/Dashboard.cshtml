@@ -45,7 +45,7 @@
         <table class="queue-table">
             <thead>
                 <tr>
-                    <th>#</th>
+                    <th>Queue ID</th>
                     <th>Vehicle</th>
                     <th>Customer</th>
                     <th>Service Type</th>
@@ -59,19 +59,19 @@
                 @foreach (var order in Model.ServiceQueue)
                 {
                     <tr data-search="@($"{order.Id} {order.Vehicle} {order.Customer} {order.Service} {order.Mechanic} {order.Status} {order.Priority}")">
-                        <td>@order.Id</td>
-                        <td>@order.Vehicle</td>
-                        <td>@order.Customer</td>
-                        <td>@order.Service</td>
-                        <td>@order.Mechanic</td>
-                        <td><span class="badge @order.StatusTone">@order.Status</span></td>
-                        <td class="@(order.PriorityTone == "danger" ? "priority-danger" : "")">@order.Priority</td>
-                        <td>@order.Time</td>
+                        <td data-label="Queue ID">@order.Id</td>
+                        <td data-label="@order.Id">@order.Vehicle</td>
+                        <td data-label="Customer">@order.Customer</td>
+                        <td data-label="Service Type">@order.Service</td>
+                        <td data-label="Mechanic">@order.Mechanic</td>
+                        <td data-label="Status"><span class="badge @order.StatusTone">@order.Status</span></td>
+                        <td data-label="Priority" class="@(order.PriorityTone == "danger" ? "priority-danger" : "")">@order.Priority</td>
+                        <td data-label="Time">@order.Time</td>
                     </tr>
                 }
                 @if (!Model.ServiceQueue.Any())
                 {
-                    <tr><td colspan="8">No active service queue items.</td></tr>
+                    <tr class="queue-empty"><td colspan="8">No active service queue items.</td></tr>
                 }
             </tbody>
         </table>
@@ -168,21 +168,24 @@
 <div class="bottom-grid">
     @if (Model.CanSee("DashboardRecentInvoices"))
     {
-    <section class="dashboard-panel invoice-panel">
+    <section class="dashboard-panel dashboard-recent-invoices">
         <div class="panel-heading"><h2>Recent Invoices</h2><span class="muted">Today's Collected: <span class="collected">@Model.TodayCollected</span></span></div>
-        <table class="invoice-table">
-            <thead><tr><th>Invoice #</th><th>Customer</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
-            <tbody>
-                @foreach (var invoice in Model.RecentInvoices)
-                {
-                    <tr data-search="@($"{invoice.Invoice} {invoice.Customer} {invoice.Amount} {invoice.Status} {invoice.Date}")"><td>@invoice.Invoice</td><td>@invoice.Customer</td><td class="amount">@invoice.Amount</td><td><span class="badge @invoice.Tone">@invoice.Status</span></td><td>@invoice.Date</td></tr>
-                }
-                @if (!Model.RecentInvoices.Any())
-                {
-                    <tr><td colspan="5">No invoices yet.</td></tr>
-                }
-            </tbody>
-        </table>
+        <ul class="dashboard-invoice-list">
+            @foreach (var invoice in Model.RecentInvoices)
+            {
+                <li class="dashboard-invoice-item" data-search="@($"{invoice.Invoice} {invoice.Customer} {invoice.Amount} {invoice.Status} {invoice.Date}")">
+                    <span class="dashboard-invoice-number">@invoice.Invoice</span>
+                    <span class="dashboard-invoice-customer">@invoice.Customer</span>
+                    <span class="dashboard-invoice-amount">@invoice.Amount</span>
+                    <span class="badge @invoice.Tone">@invoice.Status</span>
+                    <span class="dashboard-invoice-date">@invoice.Date</span>
+                </li>
+            }
+            @if (!Model.RecentInvoices.Any())
+            {
+                <li class="dashboard-invoice-empty">No invoices yet.</li>
+            }
+        </ul>
     </section>
     }
 

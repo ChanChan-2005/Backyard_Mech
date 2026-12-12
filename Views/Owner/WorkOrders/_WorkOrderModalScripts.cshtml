@@ -37,6 +37,22 @@
             }
         });
 
+        document.querySelectorAll('.wo-modal-form').forEach(form => {
+            const estimate = form.elements.EstimateId;
+            const employee = form.elements.EmployeeProfileId;
+            const bay = form.elements.BayId;
+            const start = form.elements.ScheduledStart;
+            const end = form.elements.ScheduledEnd;
+            estimate?.addEventListener('change', () => {
+                const option = estimate.selectedOptions[0];
+                if (!option?.value) return;
+                if (option.dataset.employeeId && employee.querySelector(`option[value="${option.dataset.employeeId}"]`)) employee.value = option.dataset.employeeId;
+                if (option.dataset.bayId && bay.querySelector(`option[value="${option.dataset.bayId}"]`)) bay.value = option.dataset.bayId;
+                if (option.dataset.start) start.value = option.dataset.start;
+                if (option.dataset.end) end.value = option.dataset.end;
+            });
+        });
+
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape") {
                 closeModal(document.querySelector(".wo-modal.is-open"));

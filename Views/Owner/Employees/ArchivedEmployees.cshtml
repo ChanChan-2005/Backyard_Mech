@@ -12,8 +12,8 @@
     var permissionCodes = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
 }
 
-@section TopbarActions {
-    <a class="users-button" href="/Owner/Employees">Back to Employees</a>
+@section BeforePageToolbar {
+    <div class="app-page-back-row"><a class="users-button" asp-controller="Owner" asp-action="Employees" asp-route-view="all">&#8592; User Management</a></div>
 }
 
 <section class="users-page">

@@ -46,10 +46,10 @@
         </tbody>
     </table></div>
     <p data-master-empty hidden>No matching records.</p>
-    <footer class="master-toolbar"><span data-master-count></span><div class="master-actions"><button type="button" data-master-prev>Previous</button><span data-master-page></span><button type="button" data-master-next>Next</button></div></footer>
+    <footer class="master-toolbar"><span data-master-count></span><div class="master-actions"><button type="button" data-master-prev>Previous</button><span data-master-page aria-current="page"></span><button type="button" data-master-next>Next</button></div></footer>
 </section>
 @if(Model.CanCreate && Model.Mode != "tax") {
-    <dialog class="master-dialog app-modal" id="master-new" aria-label="Add record" role="dialog" aria-modal="true">@await Html.PartialAsync("_MasterDataEditor", new MasterEditor(Model, new MasterDataForm { Kind=Model.Kind, Start=DateTime.UtcNow.Date }))</dialog>
+    <dialog class="master-dialog app-modal" id="master-new" aria-label="Add record" role="dialog" aria-modal="true">@await Html.PartialAsync("_MasterDataEditor", new MasterEditor(Model, new MasterDataForm { Kind=Model.Kind, Start=GarageClock.Now(GarageConfiguration).Date }))</dialog>
 }
 @foreach(var row in Model.Rows) {
     @if(Model.Mode != "tax") { <dialog class="master-dialog app-modal" id="master-view-@row.Form.Id" aria-label="View record" role="dialog" aria-modal="true">@await Html.PartialAsync("_MasterDataEditor",new MasterEditor(Model,row.Form,true))</dialog> }

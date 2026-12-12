@@ -1,25 +1,125 @@
 @model CustomerDetailsViewModel
+@using Backyard_Mech.Services
 @{
     Layout = "_AppLayout";
     ViewData["Title"] = ViewData["PageTitle"] = "Customer Details";
     ViewData["ActiveNav"] = "Customer and Vehicle";
+    ViewData["CustomerDetailsReturnId"] = Model.Customer.CustomerId;
+    var c = Model.Customer;
+    var fullName = string.Join(" ", new[] { c.FirstName, c.MiddleName, c.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    var initials = string.Concat(string.IsNullOrWhiteSpace(c.FirstName) ? "" : c.FirstName.Trim()[0].ToString(),
+        string.IsNullOrWhiteSpace(c.LastName) ? "" : c.LastName.Trim()[0].ToString()).ToUpperInvariant();
+    var status = c.IsArchived ? "Archived" : c.IsActive ? "Active" : "Inactive";
+    var hasAddress = !string.IsNullOrWhiteSpace(c.StreetName) || !string.IsNullOrWhiteSpace(c.StreetAddress) || !string.IsNullOrWhiteSpace(c.City);
+    var phone = string.IsNullOrWhiteSpace(c.Phone) ? null : CustomerContactOptions.NormalizePhone(c.Phone);
 }
-<link rel="stylesheet" href="~/css/owner/settings/owner-master-data.css" asp-append-version="true" />
-<section class="master-data intake-page">
-    <header class="master-toolbar"><div><h2>@Model.Customer.FirstName @Model.Customer.MiddleName @Model.Customer.LastName</h2><p>Customer profile and registered vehicle history</p></div><a class="intake-history-button" asp-action="CustomerVehicle">Back to customers</a></header>
-    <dl>
-        <dt>Phone</dt><dd>@(Model.Customer.Phone ?? "—")</dd>
-        <dt>Email</dt><dd>@(Model.Customer.Email ?? "—")</dd>
-        <dt>Address</dt><dd>@(Model.Customer.StreetAddress ?? "—")</dd>
-        <dt>Status</dt><dd>@(Model.Customer.IsDeleted ? "Deleted" : Model.Customer.IsArchived ? "Archived" : Model.Customer.IsActive ? "Active" : "Inactive")</dd>
-        <dt>Notes</dt><dd>@(Model.Customer.Notes ?? "—")</dd>
-    </dl>
-    <h3>Vehicles</h3>
-    <div class="master-table-wrap"><table><thead><tr><th>Vehicle</th><th>Plate</th><th>VIN</th><th>Status</th><th>Action</th></tr></thead><tbody>
-    @foreach (var vehicle in Model.Vehicles)
-    {
-        <tr><td>@vehicle.Year @vehicle.Make @vehicle.Model</td><td>@vehicle.LicensePlate</td><td>@vehicle.VIN</td><td>@(vehicle.IsArchived ? "Archived" : "Active")</td><td><a class="intake-history-button" asp-action="VehicleHistory" asp-route-id="@vehicle.VehicleId">View history</a></td></tr>
-    }
-    </tbody></table></div>
-    @if (Model.Vehicles.Count == 0) { <p>No vehicles are linked to this customer.</p> }
+<link rel="stylesheet" href="~/css/owner/customers/customer-details-dashboard.css" asp-append-version="true" />
+<section class="customer-details-dashboard">
+    <svg class="cd-icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="cd-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+        <symbol id="cd-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.4 2.7a2 2 0 0 1-.6 1.7L7.1 9.9a16 16 0 0 0 7 7l1.8-1.8a2 2 0 0 1 1.7-.6l2.7.4a2 2 0 0 1 1.7 2Z" /></symbol>
+        <symbol id="cd-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7 10-7" /></symbol>
+        <symbol id="cd-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5" /></symbol>
+        <symbol id="cd-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9" /></symbol>
+        <symbol id="cd-car" viewBox="0 0 24 24"><path d="m5 17-1 2v2h2v-2h12v2h2v-2l-1-2M5 17H3v-5l2-2 2-5h10l2 5 2 2v5h-2M5 10h14"/><circle cx="7" cy="15" r="1"/><circle cx="17" cy="15" r="1" /></symbol>
+        <symbol id="cd-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a5 5 0 0 0-6.8 6.8L2 19l3 3 5.7-5.7a5 5 0 0 0 6.8-6.8l-3 3-3-3 3-3Z" /></symbol>
+        <symbol id="cd-receipt" viewBox="0 0 24 24"><path d="M5 2h14v20l-3-2-4 2-4-2-3 2V2ZM8 7h8M8 11h8M8 15h5" /></symbol>
+        <symbol id="cd-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" /></symbol>
+    </svg>
+    <nav class="cd-breadcrumb" aria-label="Breadcrumb"><a asp-action="CustomerVehicle">Customers</a><span aria-hidden="true">/</span><span aria-current="page">Customer Details</span></nav>
+    <div class="cd-topline">
+        <a class="cd-back" asp-action="CustomerVehicle"><svg><use href="#cd-back" /></svg> Back to customers</a>
+        @if (Model.CanEditCustomer) {
+            <button type="button" class="cd-button cd-button-primary" data-customer-modal="edit-customer"
+                    data-customer-id="@c.CustomerId" data-first-name="@c.FirstName" data-last-name="@c.LastName"
+                    data-phone="@c.Phone" data-email="@c.Email" data-address="@c.StreetAddress"
+                    data-unit-number="@c.UnitNumber" data-street-number="@c.StreetNumber" data-street-name="@c.StreetName"
+                    data-street-type="@c.StreetType" data-street-direction="@c.StreetDirection" data-city="@c.City"
+                    data-province="@c.Province" data-postal-code="@c.PostalCode" data-notes="@c.Notes">Edit Customer</button>
+        }
+    </div>
+    @if (TempData["OwnerMessage"] is string message) { <p class="cd-flash" role="status">@message</p> }
+    <header class="cd-profile-card">
+        <div class="cd-avatar" aria-hidden="true">@(string.IsNullOrWhiteSpace(initials) ? "C" : initials)</div>
+        <div class="cd-profile-copy"><span class="cd-eyebrow">Customer profile</span><h1>@fullName</h1><span class="cd-status @(status == "Active" ? "is-active" : "is-muted")">@status</span></div>
+        <span class="cd-customer-id">Customer #@c.CustomerId</span>
+    </header>
+    <div class="cd-summary" aria-label="Customer summary">
+        <article class="cd-summary-card"><span class="cd-summary-icon"><svg><use href="#cd-car" /></svg></span><div><span>Registered vehicles</span><strong>@Model.TotalRegisteredVehicles.ToString("N0")</strong><small>Currently owned</small></div></article>
+        <article class="cd-summary-card"><span class="cd-summary-icon"><svg><use href="#cd-wrench" /></svg></span><div><span>Service records</span><strong>@(Model.CanViewService ? Model.TotalServiceRecords.ToString("N0") : "—")</strong><small>@(Model.CanViewService ? "Work orders" : "Access restricted")</small></div></article>
+        <article class="cd-summary-card"><span class="cd-summary-icon"><svg><use href="#cd-receipt" /></svg></span><div><span>Outstanding balance</span><strong>@(Model.CanViewInvoices ? "CA$" + Model.OutstandingBalance.ToString("N2") : "—")</strong><small>@(Model.CanViewInvoices ? "Unpaid invoice total" : "Access restricted")</small></div></article>
+    </div>
+    <div class="cd-information">
+        <section class="cd-card"><div class="cd-section-heading"><h2>Customer information</h2><p>Contact and billing details</p></div>
+            <div class="cd-info-grid">
+                <div class="cd-info-item"><span class="cd-info-icon"><svg><use href="#cd-phone" /></svg></span><div><span>Phone number</span><strong>@(phone ?? "Not provided")</strong></div></div>
+                <div class="cd-info-item"><span class="cd-info-icon"><svg><use href="#cd-mail" /></svg></span><div><span>Email address</span><strong>@(string.IsNullOrWhiteSpace(c.Email) ? "Not provided" : c.Email)</strong></div></div>
+                <div class="cd-info-item"><span class="cd-info-icon"><svg><use href="#cd-pin" /></svg></span><div><span>Billing address</span><strong class="cd-address">@(hasAddress ? CustomerAddress.Format(c) : "Not provided")</strong></div></div>
+                <div class="cd-info-item"><span class="cd-info-icon"><svg><use href="#cd-check" /></svg></span><div><span>Customer status</span><strong>@status</strong></div></div>
+            </div>
+        </section>
+        <section class="cd-card cd-notes"><div class="cd-section-heading"><h2>Internal notes</h2><p>Customer preferences and reminders</p></div><p>@(string.IsNullOrWhiteSpace(c.Notes) ? "No notes added." : c.Notes)</p></section>
+    </div>
+    <section class="cd-records cd-card">
+        <nav class="cd-tabs" aria-label="Customer records">
+            <a class="@(Model.ActiveTab == "vehicles" ? "is-active" : "")" asp-action="CustomerDetails" asp-route-id="@c.CustomerId" asp-route-tab="vehicles" aria-current="@(Model.ActiveTab == "vehicles" ? "page" : null)">Registered Vehicles</a>
+            @if (Model.CanViewService) { <a class="@(Model.ActiveTab == "service" ? "is-active" : "")" asp-action="CustomerDetails" asp-route-id="@c.CustomerId" asp-route-tab="service" aria-current="@(Model.ActiveTab == "service" ? "page" : null)">Service History</a> }
+            @if (Model.CanViewInvoices) { <a class="@(Model.ActiveTab == "invoices" ? "is-active" : "")" asp-action="CustomerDetails" asp-route-id="@c.CustomerId" asp-route-tab="invoices" aria-current="@(Model.ActiveTab == "invoices" ? "page" : null)">Invoices and Payments</a> }
+            @if (Model.CanViewActivity) { <a class="@(Model.ActiveTab == "activity" ? "is-active" : "")" asp-action="CustomerDetails" asp-route-id="@c.CustomerId" asp-route-tab="activity" aria-current="@(Model.ActiveTab == "activity" ? "page" : null)">Activity History</a> }
+        </nav>
+        @if (Model.ActiveTab == "vehicles") {
+            <div class="cd-records-heading"><div><h2>Registered vehicles</h2><p>Current and previous ownership records</p></div>
+                @if (Model.CanViewVehicles && Model.CanCreateVehicle && c.IsActive && !c.IsArchived) { <a class="cd-button cd-button-primary" asp-action="VehicleHistory" asp-route-customerId="@c.CustomerId" asp-route-openAction="register-vehicle">+ Add Vehicle</a> }
+            </div>
+            @if (!Model.CanViewVehicles) { <div class="cd-empty">Vehicle records are not available for your role.</div> }
+            else if (Model.Vehicles.Count == 0) { <div class="cd-empty"><svg><use href="#cd-car" /></svg><strong>No vehicles registered</strong><p>Add this customer's first vehicle to begin its service history.</p></div> }
+            else {
+                <div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Vehicle</th><th>Licence plate</th><th>VIN</th><th>Odometer</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+                @foreach (var row in Model.Vehicles) {
+                    var vehicle = row.Vehicle;
+                    <tr><td><strong>@vehicle.Year @vehicle.Make @vehicle.Model</strong><span class="cd-table-sub">Vehicle #@vehicle.VehicleId</span></td>
+                        <td>@(vehicle.LicensePlate ?? "Not recorded")</td><td class="cd-vin">@(vehicle.VIN ?? "Not recorded")</td>
+                        <td>@(vehicle.Odometer.HasValue ? vehicle.Odometer.Value.ToString("N0") + " km" : "Unknown")</td>
+                        <td><span class="cd-status @(!row.IsCurrentOwner || vehicle.IsArchived ? "is-muted" : "is-active")">@(vehicle.IsArchived ? "Archived" : row.IsCurrentOwner ? "Active" : "Previous owner")</span></td>
+                        <td><div class="cd-row-actions"><a asp-action="VehicleHistory" asp-route-id="@vehicle.VehicleId" asp-route-customerId="@c.CustomerId">View Vehicle</a>
+                            @if (row.IsCurrentOwner && !vehicle.IsArchived && Model.CanEditVehicle) { <a asp-action="VehicleHistory" asp-route-id="@vehicle.VehicleId" asp-route-customerId="@c.CustomerId" asp-route-openAction="edit-vehicle">Edit Vehicle</a> }
+                        </div></td></tr>
+                }
+                </tbody></table></div>
+            }
+        }
+        else if (Model.ActiveTab == "service") {
+            <div class="cd-records-heading"><div><h2>Service history</h2><p>Work orders linked to this customer's visits</p></div></div>
+            @if (Model.Services.Count == 0) { <div class="cd-empty"><svg><use href="#cd-wrench" /></svg><strong>No service records yet</strong><p>Completed and active work orders will appear here.</p></div> }
+            else { <div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Work order</th><th>Vehicle</th><th>Created</th><th>Status</th><th>Action</th></tr></thead><tbody>
+                @foreach (var service in Model.Services) {
+                    var vehicle = Model.Vehicles.FirstOrDefault(x => x.Vehicle.VehicleId == service.VehicleId)?.Vehicle;
+                    <tr><td><strong>@service.WorkOrderNumber</strong></td><td>@(vehicle is null ? service.VehicleId.HasValue ? "Vehicle #" + service.VehicleId : "Vehicle unavailable" : string.Join(" ", vehicle.Year, vehicle.Make, vehicle.Model))</td><td>@(GarageClock.Local(service.CreatedUtc, GarageConfiguration).ToString("MMM d, yyyy"))</td><td><span class="cd-status @(service.Status == "Completed" ? "is-active" : "is-muted")">@(service.Status ?? "Unknown")</span></td><td><a asp-action="WorkOrderDetails" asp-route-id="@service.WorkOrderId">View work order</a></td></tr>
+                }
+            </tbody></table></div> }
+        }
+        else if (Model.ActiveTab == "invoices") {
+            <div class="cd-records-heading"><div><h2>Invoices</h2><p>Balances reflect recorded payments</p></div></div>
+            @if (Model.Invoices.Count == 0) { <div class="cd-empty"><svg><use href="#cd-receipt" /></svg><strong>No invoices yet</strong><p>Invoices for this customer will appear here.</p></div> }
+            else { <div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Invoice</th><th>Issued</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>
+                @foreach (var row in Model.Invoices) { <tr><td><strong>@(row.Invoice.InvoiceNumber ?? "INV-" + row.Invoice.InvoiceId)</strong></td><td>@(GarageClock.Local(row.Invoice.IssuedUtc, GarageConfiguration).ToString("MMM d, yyyy"))</td><td>@("CA$" + (row.Invoice.Total ?? 0).ToString("N2"))</td><td>@("CA$" + row.Paid.ToString("N2"))</td><td>@("CA$" + row.Balance.ToString("N2"))</td><td><span class="cd-status @(row.Invoice.InvoiceStatus == "Paid" ? "is-active" : "is-muted")">@(row.Invoice.InvoiceStatus ?? "Unknown")</span></td><td><a asp-action="InvoiceDetails" asp-route-id="@row.Invoice.InvoiceId">View invoice</a></td></tr> }
+            </tbody></table></div> }
+            <h3 class="cd-subheading">Payments</h3>
+            @if (Model.Payments.Count == 0) { <p class="cd-inline-empty">No payments recorded for this customer.</p> }
+            else { <div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Method</th><th>Reference</th></tr></thead><tbody>
+                @foreach (var row in Model.Payments) { <tr><td>@(row.Payment.PaidUtc?.ToString("MMM d, yyyy") ?? "Date unavailable")</td><td>@row.InvoiceNumber</td><td>@("CA$" + (row.Payment.Amount ?? 0).ToString("N2"))</td><td>@(row.Payment.PaymentMethod ?? "Not recorded")</td><td>@(row.Payment.ReferenceNumber ?? "—")</td></tr> }
+            </tbody></table></div> }
+        }
+        else if (Model.ActiveTab == "activity") {
+            <div class="cd-records-heading"><div><h2>Activity history</h2><p>Recent changes to this customer record</p></div></div>
+            @if (Model.Activity.Count == 0) { <div class="cd-empty"><svg><use href="#cd-clock" /></svg><strong>No activity recorded</strong><p>Customer record changes will appear here.</p></div> }
+            else { <div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>When (local time)</th><th>Action</th><th>Recorded by</th></tr></thead><tbody>
+                @foreach (var entry in Model.Activity) { <tr><td>@(GarageClock.Local(entry.TimestampUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt"))</td><td>@(entry.Action ?? "Changed")</td><td>@(entry.UserName ?? "System")</td></tr> }
+            </tbody></table></div> }
+        }
+    </section>
 </section>
+@if (Model.CanEditCustomer) { @await Html.PartialAsync("_EditCustomerModal") }
+@section Scripts {
+    @if (Model.CanEditCustomer) { @await Html.PartialAsync("_CustomerModalScripts") }
+}

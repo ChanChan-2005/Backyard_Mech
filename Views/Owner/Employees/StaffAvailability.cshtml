@@ -1,7 +1,10 @@
 @model StaffAvailabilityPage
 @{
     Layout="_AppLayout";ViewData["Title"]=ViewData["PageTitle"]="Availability Exceptions";
-    ViewData["ActiveNav"]="User Management";ViewData["PageSubtitle"]="EMPLOYEES > SCHEDULE";
+    ViewData["ActiveNav"]="User Management";ViewData["PageSubtitle"]="USER MANAGEMENT > AVAILABILITY EXCEPTIONS";
+}
+@section BeforePageToolbar {
+    <div class="app-page-back-row"><a class="users-button" asp-controller="Owner" asp-action="Employees" asp-route-view="all">&#8592; User Management</a></div>
 }
 <link rel="stylesheet" href="~/css/owner/settings/owner-master-data.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/owner/employees/owner-staff-access.css" asp-append-version="true" />

@@ -1,7 +1,7 @@
 @model RepairOperationsViewModel
 @inject Backyard_Mech.Services.PermissionService Permissions
 @{
-    Layout = "_AppLayout"; ViewData["Title"] = ViewData["PageTitle"] = "Labour & Time Tracking"; ViewData["ActiveNav"] = "Labour Time Tracking"; ViewData["ShellClass"] = "labour-shell";
+    Layout = "_AppLayout"; ViewData["Title"] = ViewData["PageTitle"] = "Labour Time Tracking"; ViewData["ActiveNav"] = "Labour Time Tracking"; ViewData["ShellClass"] = "labour-shell";
     var grants = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
     bool Can(string action) => grants.Contains("*") || grants.Contains(Backyard_Mech.Services.PermissionService.BuildPermissionCode("Labour", action));
 }

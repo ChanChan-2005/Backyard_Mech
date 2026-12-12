@@ -53,7 +53,7 @@ function ConcurrentPost([string]$action, [hashtable]$body) {
     } finally { $client.Dispose(); $handler.Dispose() }
 }
 $marker = 'WorkflowSmoke-' + [Guid]::NewGuid().ToString('N')
-$appointment = $employee = $bay = $part = $estimate = $order = $invoice = $testUser = $tax = $ownerUser = $tool = $customer = $vehicle = 0
+$appointment = $employee = $nonMechanic = $bay = $part = $estimate = $order = $invoice = $testUser = $tax = $ownerUser = $tool = $customer = $vehicle = 0
 $role = 'Smoke-' + [Guid]::NewGuid().ToString('N')
 try {
     $ownerUser = [int](Sql "INSERT Users(Email,UserName,PasswordHash,Role,IsActive,CreatedAt) SELECT N'$marker',N'$marker',PasswordHash,N'RootAdmin',1,GETUTCDATE() FROM Users WHERE Email=N'$Login'; SELECT CAST(SCOPE_IDENTITY() AS int);")
@@ -65,9 +65,10 @@ try {
     if ($authCheckPage.Content -match 'Sign in|Welcome Back') { Write-Output ("Auth check redirected to " + $authCheckPage.BaseResponse.ResponseUri + "; " + [regex]::Match($authCheckPage.Content, '(?is)<div[^>]*validation-summary[^>]*>(.*?)</div>').Groups[1].Value) }
     Check ($authCheckPage.Content -notmatch 'Sign in|Welcome Back') 'Owner can sign in with username and password only'
     $customer = [int](Sql "INSERT Customer(FirstName,LastName,CreatedUtc,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'Customer',SYSUTCDATETIME(),1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
-    $vehicle = [int](Sql "INSERT Vehicle(VIN,Make,Model,Year,LicensePlate,OwnerFullName,CreatedUtc,IsArchived,IsDeleted) VALUES(N'$($marker.Substring(0,17))',N'Test',N'Inspection',2024,N'$($marker.Substring(0,30))',N'$marker Customer',SYSUTCDATETIME(),0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $vehicle = [int](Sql "INSERT Vehicle(VIN,Make,Model,Year,LicensePlate,OwnerFullName,CreatedUtc,IsArchived,IsDeleted) VALUES(N'$($marker.Substring(0,17))',N'Test',N'Inspection',2024,N'$($marker.Substring(0,10))',N'$marker Customer',SYSUTCDATETIME(),0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $appointment = [int](Sql "INSERT Appointment(CustomerId,CustomerName,VehicleId,AppointmentStatus,CheckedInUtc,CreatedUtc) VALUES($customer,N'$marker Customer',$vehicle,N'Arrived',SYSUTCDATETIME(),SYSUTCDATETIME()); SELECT CAST(SCOPE_IDENTITY() AS int);")
-    $employee = [int](Sql "INSERT EmployeeProfile(FirstName,LastName,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'Mechanic',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $employee = [int](Sql "INSERT EmployeeProfile(FirstName,LastName,JobTitle,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'Mechanic',N'Mechanic',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $nonMechanic = [int](Sql "INSERT EmployeeProfile(FirstName,LastName,JobTitle,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'Sales',N'Sales Advisor',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $tool = [int](Sql "INSERT Tool(Name,SerialNumber,Condition,IsActive,IsArchived,IsDeleted) VALUES(N'$marker tool',N'$marker-serial',N'Good',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $toolPage = GetPage '/Owner/ToolTracking'
     Check ($toolPage.Content.Contains('Borrow Tool')) 'Tool inventory exposes checkout modal'
@@ -76,9 +77,11 @@ try {
     Check ($checkout -gt 0) 'Tool checkout is recorded against a mechanic'
     $null = Post 'ReturnEquipment' @{ToolCheckoutId=$checkout;ConditionAtReturn='Damaged';Notes='Damage recorded during smoke test'}
     Check ((Sql "SELECT COUNT(*) FROM ToolMaintenance WHERE ToolId=$tool AND PerformedUtc IS NULL") -eq 1) 'Damaged return opens a maintenance record'
-    $null = Post 'CompleteToolMaintenance' @{ToolId=$tool;MaintenanceType='Repair';Cost='25';ConditionAfter='Good';Notes='Smoke test repair'}
+    $pastCalibrationDue=[DateTime]::UtcNow.AddDays(-1).ToString('yyyy-MM-dd')
+    $null = Post 'CompleteToolMaintenance' @{ToolId=$tool;MaintenanceType='Repair';Cost='25';ConditionAfter='Good';NextDueUtc=$pastCalibrationDue;Notes='Smoke test repair'}
     Check ((Sql "SELECT COUNT(*) FROM ToolMaintenance WHERE ToolId=$tool AND PerformedUtc IS NOT NULL") -eq 1) 'Maintenance completion is saved to history'
     Check ((Sql "SELECT IsActive FROM Tool WHERE ToolId=$tool AND Condition='Good'") -eq 1) 'Completed maintenance returns a safe tool to inventory'
+    Check ((Sql "SELECT COUNT(*) FROM Tool WHERE ToolId=$tool AND CAST(NextCalibrationDueUtc AS date)='$pastCalibrationDue'") -eq 1) 'Past calibration due date can be recorded'
     $null = Sql "INSERT EmployeeAvailability(EmployeeProfileId,DayOfWeek,StartTime,EndTime,IsAvailable) VALUES($employee,2,'08:00','18:00',1);"
     $bay = [int](Sql "INSERT Bay(Name,IsActive) VALUES(N'$marker',1); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $part = [int](Sql "INSERT Part(SKU,Name,QuantityOnHand,ReorderThreshold,UnitCost,UnitPrice,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'$marker',10,2,20,30,1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
@@ -119,7 +122,7 @@ try {
     $null = Sql "UPDATE EmployeeAvailability SET IsAvailable=0 WHERE EmployeeProfileId=$employee;"
     $null = Post 'GenerateWorkOrder' $orderForm
     Check ((Sql "SELECT COUNT(*) FROM WorkOrder WHERE EstimateId=$estimate") -eq 0) 'Off-shift mechanic cannot be scheduled'
-    $null = Sql "UPDATE EmployeeAvailability SET IsAvailable=1 WHERE EmployeeProfileId=$employee; INSERT EmployeeAvailabilityException(EmployeeProfileId,StartUtc,EndUtc,IsAvailable) VALUES($employee,'2035-01-02T01:00:00','2035-01-02T03:00:00',0);"
+    $null = Sql "UPDATE EmployeeAvailability SET IsAvailable=1 WHERE EmployeeProfileId=$employee; INSERT EmployeeAvailabilityException(EmployeeProfileId,StartUtc,EndUtc,IsAvailable) VALUES($employee,'2035-01-02T12:30:00','2035-01-02T14:30:00',0);"
     $null = Post 'GenerateWorkOrder' $orderForm
     Check ((Sql "SELECT COUNT(*) FROM WorkOrder WHERE EstimateId=$estimate") -eq 0) 'UTC absence blocks local-time booking'
     $null = Sql "DELETE EmployeeAvailabilityException WHERE EmployeeProfileId=$employee;"
@@ -174,6 +177,10 @@ try {
     Check ((Sql "SELECT QuantityOnHand FROM Part WHERE PartId=$part") -eq 8) 'Wasted reserved part is removed from on-hand stock'
     Check ((Sql "SELECT COUNT(*) FROM PartTransaction WHERE PartId=$part AND WorkOrderId=$order AND TransactionType='Wasted'") -eq 1) 'Waste is recorded against its work order'
     $approvedLine = [int](Sql "SELECT EstimateRevisionLineItemId FROM EstimateRevisionLineItem WHERE EstimateRevisionId=$revision AND LineType='Labour'")
+    $labourPage = GetPage '/Owner/LabourTimeTracking'
+    Check ($labourPage.Content -notmatch ('<option value="' + $nonMechanic + '"')) 'Non-mechanic is absent from labour mechanic selectors'
+    $null = Post 'AddLabour' @{WorkOrderId=$order; EmployeeProfileId=$nonMechanic; ApprovedEstimateLineId=$approvedLine; Description='Invalid mechanic'; Minutes=30; HourlyRate=0; Notes=$marker}
+    Check ((Sql "SELECT COUNT(*) FROM ServiceEntry WHERE WorkOrderId=$order") -eq 0) 'Forged labour request cannot assign a non-mechanic'
     $labour = @{WorkOrderId=$order; EmployeeProfileId=$employee; Description='Smoke repair'; Minutes=50; HourlyRate=999; Notes=$marker}
     $null = Post 'AddLabour' $labour
     Check ((Sql "SELECT COUNT(*) FROM ServiceEntry WHERE WorkOrderId=$order") -eq 0) 'Unapproved labour rejected'
@@ -241,7 +248,7 @@ try {
     if ($invoice -eq 0) { Write-Output ("Invoice response: " + [regex]::Match($invoiceResponse.Content, '(?is)<p>([^<]+)</p>').Groups[1].Value) }
     Check ($invoice -gt 0 -and (Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 142.56) 'Invoice uses approved pricing, net installed parts, completed labour and tax'
     $issuedUtc=[DateTime]::SpecifyKind([DateTime](Sql "SELECT IssuedUtc FROM Invoice WHERE InvoiceId=$invoice"),[DateTimeKind]::Utc)
-    $garageDate=[TimeZoneInfo]::ConvertTimeFromUtc($issuedUtc,[TimeZoneInfo]::FindSystemTimeZoneById('Asia/Manila'))
+    $garageDate=[TimeZoneInfo]::ConvertTimeFromUtc($issuedUtc,[TimeZoneInfo]::FindSystemTimeZoneById('Newfoundland Standard Time'))
     $invoiceNumber=[string](Sql "SELECT InvoiceNumber FROM Invoice WHERE InvoiceId=$invoice")
     Check ($invoiceNumber -match ('^INV-'+$garageDate.ToString('yyyy')+'-\d+-\d{4}$')) 'Invoice number uses garage-local year, block, and four-digit position'
     $null = Post 'IssueInvoice' @{WorkOrderId=$order}
@@ -348,7 +355,7 @@ try {
     $restricted = GetPage '/Owner/EstimateApprovals'
     Check (!$restricted.Content.Contains('data-dialog-open="estimate-editor"')) 'Create estimate button hidden without permission'
     Check (!$restricted.Content.Contains('href="/Owner/WorkOrders"')) 'Work order module hidden without view permission'
-    $tokenPage = GetPage '/Owner/SparesAllocation'
+    $tokenPage = GetPage '/Owner/EstimateApprovals'
     $token = [regex]::Match($tokenPage.Content, 'name="__RequestVerificationToken" type="hidden" value="([^"]+)"').Groups[1].Value
     foreach($action in @('CreateEstimate','UpdateEstimate','CancelEstimate','RecordEstimateDecision','GenerateWorkOrder','AddLabour','SaveQualityInspection','IssueInvoice','AddInvoicePayment','ReleaseWorkOrder','VoidInvoice')) {
         $code = 0
@@ -411,5 +418,6 @@ finally {
         if($customer -gt 0) { $null = Sql "DELETE Customer WHERE CustomerId=$customer;" }
     }
     if($tool -gt 0) { $null = Sql "DELETE ToolMaintenance WHERE ToolId=$tool; DELETE ToolCheckout WHERE ToolId=$tool; DELETE Tool WHERE ToolId=$tool;" }
+    if($nonMechanic -gt 0) { $null = Sql "DELETE EmployeeProfile WHERE EmployeeProfileId=$nonMechanic;" }
     $db.Close(); $db.Dispose()
 }

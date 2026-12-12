@@ -10,17 +10,17 @@
             <button class="customer-modal-close" type="button" data-customer-modal-close aria-label="Close">×</button>
         </header>
 
-        <form class="customer-modal-form" asp-controller="Owner" asp-action="AddCustomer" method="post" data-customer-intake-form>
+        <form class="customer-modal-form" asp-controller="Owner" asp-action="AddCustomer" method="post" data-customer-intake-form data-customer-validated data-vehicle-form novalidate>
             @Html.AntiForgeryToken()
             <section class="customer-intake-step-panel" data-intake-step="customer">
                 <div class="customer-form-grid">
                     <label>
                         <span data-required-label>First Name</span>
-                        <input name="Customer.FirstName" type="text" maxlength="120" placeholder="First name" required />
+                        <input name="Customer.FirstName" type="text" maxlength="100" autocomplete="given-name" placeholder="First name" required />
                     </label>
                     <label>
                         <span data-required-label>Last Name</span>
-                        <input name="Customer.LastName" type="text" maxlength="120" placeholder="Last name" required />
+                        <input name="Customer.LastName" type="text" maxlength="100" autocomplete="family-name" placeholder="Last name" required />
                     </label>
                     <label>
                         <span data-required-label>Mobile Phone</span>
@@ -28,15 +28,48 @@
                     </label>
                     <label>
                         <span data-required-label>Email Address</span>
-                        <input name="Customer.Email" type="email" maxlength="256" placeholder="customer@email.com" required />
+                        <input name="Customer.Email" type="email" maxlength="254" autocomplete="email" placeholder="john.smith@example.com" required />
                     </label>
-                    <label class="customer-form-wide">
-                        <span data-required-label>Customer address</span>
-                        <input name="Customer.StreetAddress" type="text" maxlength="250" placeholder="Street address, city, province, postal code" autocomplete="street-address" required />
+                    <h3 class="customer-form-wide customer-address-heading">Customer address</h3>
+                    <label>
+                        <span>Unit / suite (optional)</span>
+                        <input name="Customer.UnitNumber" type="text" maxlength="20" placeholder="e.g., 405" autocomplete="address-line2" />
+                    </label>
+                    <label>
+                        <span data-required-label>Street number</span>
+                        <input name="Customer.StreetNumber" type="text" maxlength="20" placeholder="e.g., 1250" required />
+                    </label>
+                    <label>
+                        <span data-required-label>Street name</span>
+                        <input name="Customer.StreetName" type="text" maxlength="100" placeholder="e.g., Robson" required />
+                    </label>
+                    <label>
+                        <span>Street type (optional)</span>
+                        <select name="Customer.StreetType" data-customer-street-type><option value="">None</option>@foreach (var type in Backyard_Mech.Services.CustomerContactOptions.StreetTypes) { <option value="@type.Code">@type.Name (@type.Code)</option> }<option value="OTHER">Other</option></select>
+                    </label>
+                    <label data-customer-other-type-wrap hidden>
+                        <span data-required-label>Other street type</span>
+                        <input name="Customer.StreetTypeOther" type="text" maxlength="30" placeholder="Enter street type" data-customer-other-type />
+                    </label>
+                    <label>
+                        <span>Street direction (optional)</span>
+                        <select name="Customer.StreetDirection"><option value="">None</option>@foreach (var direction in Backyard_Mech.Services.CustomerContactOptions.Directions) { <option value="@direction.Code">@direction.Name (@direction.Code)</option> }</select>
+                    </label>
+                    <label>
+                        <span data-required-label>City</span>
+                        <input name="Customer.City" type="text" maxlength="100" placeholder="e.g., St. John's" autocomplete="address-level2" required />
+                    </label>
+                    <label>
+                        <span data-required-label>Province / territory</span>
+                        <select name="Customer.Province" autocomplete="address-level1" required><option value="">Select province or territory</option>@foreach (var province in Backyard_Mech.Services.CustomerContactOptions.Provinces) { <option value="@province.Code">@province.Name (@province.Code)</option> }</select>
+                    </label>
+                    <label>
+                        <span data-required-label>Postal code</span>
+                        <input name="Customer.PostalCode" type="text" maxlength="7" inputmode="text" placeholder="e.g., M5V 0M2" autocomplete="postal-code" required />
                     </label>
                     <label class="customer-form-wide">
                         <span>Notes (optional)</span>
-                        <textarea name="Customer.Notes" maxlength="2000" rows="3" placeholder="Add any useful details about this customer"></textarea>
+                        <textarea name="Customer.Notes" maxlength="1000" rows="3" placeholder="Add any useful details about this customer" data-customer-notes></textarea><small class="customer-char-counter" data-customer-notes-count>0 / 1000</small>
                     </label>
                 </div>
                 <footer class="customer-modal-actions">
@@ -49,31 +82,31 @@
                 <div class="customer-form-grid">
                     <label>
                         <span data-required-label>Vehicle manufacturer</span>
-                        <input name="Vehicle.Make" type="text" maxlength="100" placeholder="Ford, Toyota, Honda" required />
+                        <input name="Vehicle.Make" type="text" maxlength="50" placeholder="Ford, Toyota, Honda" required />
                     </label>
                     <label>
                         <span data-required-label>Vehicle model</span>
-                        <input name="Vehicle.Model" type="text" maxlength="100" placeholder="F-150 SuperCrew" required />
+                        <input name="Vehicle.Model" type="text" maxlength="50" placeholder="F-150 SuperCrew" required />
                     </label>
                     <label>
                         <span data-required-label>Model year</span>
-                        <input max="9999" name="Vehicle.Year" type="number" min="1886" placeholder="2018" required />
+                        <input name="Vehicle.Year" type="text" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" data-max-year="@(DateTime.Now.Year+1)" placeholder="2018" required />
                     </label>
                     <label>
                         <span>Color</span>
-                        <input name="Vehicle.Color" type="text" maxlength="50" placeholder="Magnetic Gray" />
+                        <input name="Vehicle.Color" type="text" maxlength="30" placeholder="Magnetic Gray" />
                     </label>
                     <label>
                         <span data-required-label>License plate number</span>
-                        <input name="Vehicle.LicensePlate" type="text" maxlength="40" placeholder="TX-BB89" required />
+                        <input name="Vehicle.LicensePlate" type="text" maxlength="10" autocapitalize="characters" placeholder="TX-BB89" required />
                     </label>
                     <label>
-                        <span>Current odometer reading (miles)</span>
-                        <input max="2147483647" name="Vehicle.Odometer" type="number" min="0" placeholder="e.g., 84,520" />
+                        <span>Current odometer reading (kilometres; optional)</span>
+                        <input name="Vehicle.Odometer" type="text" maxlength="7" inputmode="numeric" pattern="[0-9]{0,7}" placeholder="e.g., 84520" />
                     </label>
                     <label class="customer-form-wide">
                         <span data-required-label>Vehicle Identification Number (VIN)</span>
-                        <input name="Vehicle.VIN" type="text" maxlength="40" placeholder="Enter the VIN shown on the vehicle" required />
+                        <input name="Vehicle.VIN" type="text" maxlength="17" autocapitalize="characters" placeholder="Enter the VIN shown on the vehicle" required />
                     </label>
                 </div>
                 <footer class="customer-modal-actions">

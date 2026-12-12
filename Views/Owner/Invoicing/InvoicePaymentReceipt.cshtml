@@ -1,0 +1,33 @@
+@model PaymentReceiptViewModel
+@{
+    Layout = "_AppLayout";
+    ViewData["Title"] = ViewData["PageTitle"] = "Payment Receipt";
+    ViewData["ActiveNav"] = "Invoicing and Payments";
+}
+<div class="repair-page invoice-payment-receipt">
+    <nav class="repair-toolbar">
+        <a class="app-action-link" asp-action="InvoiceDetails" asp-route-id="@Model.Invoice.InvoiceNumber">Back to invoice</a>
+        <div class="repair-actions"><button type="button" onclick="window.print()">Print receipt</button></div>
+    </nav>
+    <section class="repair-section invoice-receipt-paper">
+        <header>
+            <div><h2>Payment receipt</h2><p>@Model.Payment.ReceiptNumber</p></div>
+            <div><strong>@Model.Invoice.InvoiceNumber</strong><p>@GarageClock.Local(Model.Payment.PaidUtc ?? DateTime.UtcNow, GarageConfiguration).ToString("MMM d, yyyy h:mm tt") local time</p></div>
+        </header>
+        <p>Received from: @Model.Invoice.CustomerFirstName @Model.Invoice.CustomerMiddleName @Model.Invoice.CustomerLastName</p>
+        <div class="invoice-receipt-lines">
+            @foreach(var line in Model.Lines) {
+                <div class="invoice-receipt-line"><span><strong>@line.Description</strong><small>@line.SourceType · @line.Quantity</small></span><strong>@CurrencyDisplay.Cad(line.LineTotal)</strong></div>
+            }
+        </div>
+        <p>Invoice total: @CurrencyDisplay.Cad(Model.Invoice.Total)</p>
+        <p>Payment method: @Model.Payment.PaymentMethod</p>
+        <p>Amount applied: @CurrencyDisplay.Cad(Model.Payment.Amount)</p>
+        @if(Model.Payment.PaymentMethod == "Cash") {
+            <p>Cash received: @CurrencyDisplay.Cad(Model.Payment.AmountTendered)</p>
+            <p>Change given: @CurrencyDisplay.Cad(Model.Payment.ChangeGiven)</p>
+        }
+        @if(!string.IsNullOrWhiteSpace(Model.Payment.ReferenceNumber)) { <p>Reference: @Model.Payment.ReferenceNumber</p> }
+        <p>Received by: @Model.Payment.ReceivedByName</p>
+    </section>
+</div>

@@ -374,7 +374,7 @@ public partial class OwnerController
         return RedirectToAction(nameof(StaffAccounts),new{userId=form.UserId});
     },nameof(StaffAccounts),new{userId=form.UserId});
 
-    private TimeZoneInfo GarageZone() => TimeZoneInfo.FindSystemTimeZoneById(HttpContext.RequestServices.GetRequiredService<IConfiguration>()["GarageTimeZone"]??"Asia/Manila");
+    private TimeZoneInfo GarageZone() => GarageClock.Zone(HttpContext.RequestServices.GetRequiredService<IConfiguration>());
 
     public async Task<IActionResult> StaffAvailability()
     {

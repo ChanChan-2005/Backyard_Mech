@@ -103,7 +103,8 @@ body.app-shell-body .dashboard-content table :is(input, select) {
 }
 
 body.app-shell-body .dashboard-content .queue-panel {
-  overflow-x: auto;
+  container-type: inline-size;
+  overflow-x: hidden;
 }
 
 body.app-shell-body .dashboard-content .queue-panel .queue-table {
@@ -118,7 +119,7 @@ body.app-shell-body .dashboard-content .queue-panel .queue-table td {
   overflow-wrap: anywhere;
 }
 
-body.app-shell-body .app-main :is(.parts-item, .inspection-item) .badge,
+body.app-shell-body .app-main :is(.parts-item, .inspection-item, .dashboard-invoice-item) .badge,
 body.app-shell-body .app-main table td :is(span, small):is(
   [class~="badge"],
   [class$="-badge"], [class*="-badge "],
@@ -142,22 +143,22 @@ body.app-shell-body #parts-inventory-table .parts-pill {
 }
 
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(1),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(1) { width: 6%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(1) { width: 15%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(2),
 body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(2) { width: 15%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(3),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(3) { width: 15%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(3) { width: 14%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(4),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(4) { width: 13%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(4) { width: 12%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(5),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(5) { width: 18%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(5) { width: 17%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(6),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(6) { width: 12%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(6) { width: 11%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(7),
-body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(7) { width: 9%; }
+body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(7) { width: 8%; }
 body.app-shell-body .dashboard-content .queue-panel .queue-table th:nth-child(8),
 body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(8) {
-  width: 12%;
+  width: 8%;
   overflow-wrap: normal;
   white-space: nowrap;
 }
@@ -170,5 +171,129 @@ body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(8)
 
   body.app-shell-body .dashboard-content table.app-responsive-table-wide {
     min-width: 680px;
+  }
+}
+
+@container (max-width: 900px) {
+  body.app-shell-body .dashboard-content .queue-panel .app-responsive-table {
+    overflow-x: visible;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table {
+    min-width: 0;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table th,
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td {
+    padding: 6px;
+    line-height: 1.25;
+  }
+}
+
+@container (max-width: 600px) {
+  body.app-shell-body .dashboard-content .queue-panel .queue-table {
+    display: block;
+    width: 100%;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table tbody {
+    display: block;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "vehicle customer status time"
+      "service mechanic priority priority";
+    gap: 4px 12px;
+    padding: 7px 10px;
+    border-bottom: 1px solid #e7ebf0;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table tbody tr:not(.queue-empty) td:nth-child(1) { display: none; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(2) { grid-area: vehicle; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(3) { grid-area: customer; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(4) { grid-area: service; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(5) { grid-area: mechanic; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(6) { grid-area: status; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(7) { grid-area: priority; }
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(8) { grid-area: time; }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td::before {
+    content: attr(data-label);
+    color: #53647a;
+    font-size: 8px;
+    font-weight: 750;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(6)::before,
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td:nth-child(8)::before {
+    content: none;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table td .badge {
+    justify-self: start;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table .queue-empty {
+    display: block;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table .queue-empty td {
+    display: block;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table .queue-empty td::before {
+    content: none;
+  }
+}
+
+@container (max-width: 430px) {
+  body.app-shell-body .dashboard-content .queue-panel .panel-heading,
+  body.app-shell-body .dashboard-content .queue-panel .tab-row {
+    height: auto;
+    flex-wrap: wrap;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .panel-heading {
+    min-height: 37px;
+    gap: 6px 12px;
+    padding-block: 8px;
+  }
+
+  body.app-shell-body .dashboard-content .queue-panel .queue-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "vehicle status"
+      "customer time"
+      "service priority"
+      "mechanic mechanic";
   }
 }

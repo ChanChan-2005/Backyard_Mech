@@ -37,7 +37,7 @@
                 </label>
                 <label>
                     <span class="bay-label">Assigned Mechanic</span>
-                    <input class="bay-input" type="text" name="AssignedTechnician" maxlength="120" placeholder="Select or enter mechanic" />
+                    <select class="bay-select" name="AssignedTechnician"><option value="">Not assigned</option>@foreach (var mechanic in ViewData["BayMechanics"] as IReadOnlyList<Backyard_Mech.Models.EmployeeProfile> ?? Array.Empty<Backyard_Mech.Models.EmployeeProfile>()) { <option value="@($"{mechanic.FirstName} {mechanic.LastName}".Trim())">@mechanic.FirstName @mechanic.LastName</option> }</select>
                 </label>
                 <label>
                     <span class="bay-label">Notes *</span>

@@ -1,9 +1,9 @@
 /* Keep the shared page header consistent across module shells. */
 body.app-shell-body .app-topbar {
   grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 64px;
+  min-height: 60px;
   height: auto;
-  padding: 10px 22px;
+  padding: 6px 18px;
   background: #fff;
   border-bottom: 1px solid #dde2e9;
 }
@@ -27,18 +27,75 @@ body.app-shell-body .app-title time {
   overflow-wrap: anywhere;
 }
 
-body.app-shell-body .app-title h1 {
+body.app-shell-body .app-main .app-topbar .app-title h1 {
   order: 0;
   margin: 0;
-  color: #17243a;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.2;
+  color: #111827;
+  font-size: 20px !important;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 
 body.app-shell-body .app-actions {
-  gap: 10px;
+  gap: 8px;
+}
+
+body.app-shell-body .app-garage-clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 4px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #111827;
+}
+
+body.app-shell-body .app-garage-clock-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: #64748b;
+}
+
+body.app-shell-body .app-garage-clock-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.app-shell-body .app-garage-clock-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.1;
+}
+
+body.app-shell-body .app-garage-clock-time {
+  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body.app-shell-body .app-garage-clock-date {
+  color: #64748b;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+body.app-shell-body .app-garage-clock-zone {
+  color: #475569;
+  font-size: 9px;
+  white-space: nowrap;
 }
 
 body.app-shell-body .app-bell {
@@ -51,12 +108,24 @@ body.app-shell-body .app-bell {
 @media (max-width: 760px) {
   body.app-shell-body .app-topbar {
     grid-template-columns: minmax(0, 1fr) auto;
-    padding: 10px 13px;
+    padding: 5px 10px;
   }
+
+  body.app-shell-body .app-garage-clock {
+    gap: 5px;
+    min-height: 43px;
+    padding: 3px 6px;
+  }
+
+  body.app-shell-body .app-garage-clock-time { font-size: 12px; }
+  body.app-shell-body .app-garage-clock-date { font-size: 8px; }
+  body.app-shell-body .app-garage-clock-zone { font-size: 8px; }
 }
 
 @media (max-width: 470px) {
-  body.app-shell-body .app-title h1 {
-    font-size: 16px;
+  body.app-shell-body .app-main .app-topbar .app-title h1 {
+    font-size: 18px !important;
   }
+
+  body.app-shell-body .app-garage-clock-icon { display: none; }
 }

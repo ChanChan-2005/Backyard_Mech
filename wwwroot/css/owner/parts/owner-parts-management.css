@@ -313,6 +313,15 @@ body.app-shell-body .dashboard-content .parts-filter-card .parts-search-box inpu
   overflow: hidden;
 }
 
+.parts-pagination-top {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border-bottom: 1px solid #edf1f5;
+}
+
 .parts-table-scroll {
   width: 100%;
   overflow: visible;

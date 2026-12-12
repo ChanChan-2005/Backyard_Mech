@@ -45,7 +45,7 @@
                 <form asp-controller="Owner" asp-action="ReleaseWorkOrder" method="post" class="wo-action-row">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="WorkOrderId" value="@Model.WorkOrderId" />
-                    <label><input type="checkbox" name="ConfirmHandover" value="true" required /> I confirm the vehicle was handed back to the customer.</label>
+                    <label class="wo-release-confirm"><input type="checkbox" name="ConfirmHandover" value="true" required /> <span>I confirm the vehicle was handed back to the customer.</span></label>
                     <button class="wo-button-green" type="submit">Record Vehicle Pickup</button>
                 </form>
             }
@@ -59,7 +59,7 @@
     {
         <section class="wo-stepper-card">
             <h2>Vehicle Released</h2>
-            <p>Picked up @Model.ReleasedUtc?.ToLocalTime().ToString("MMM dd, yyyy h:mm tt") by @Model.ReleasedByName.</p>
+            <p>Picked up @(GarageClock.Local(Model.ReleasedUtc, GarageConfiguration)?.ToString("MMM d, yyyy h:mm tt")) local time by @Model.ReleasedByName.</p>
         </section>
     }
 

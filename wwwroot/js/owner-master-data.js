@@ -19,7 +19,9 @@
         rows.forEach(row => { row.hidden = true; });
         matches.slice(page * 10, page * 10 + 10).forEach(row => { row.hidden = false; });
         root.querySelector('[data-master-count]').textContent = `${matches.length} records`;
-        root.querySelector('[data-master-page]').textContent = `${page + 1} / ${pages}`;
+        const currentPage = root.querySelector('[data-master-page]');
+        currentPage.textContent = String(page + 1);
+        currentPage.setAttribute('aria-label', `Page ${page + 1} of ${pages}`);
         root.querySelector('[data-master-prev]').disabled = page === 0;
         root.querySelector('[data-master-next]').disabled = page === pages - 1;
         root.querySelector('[data-master-empty]').hidden = matches.length > 0;

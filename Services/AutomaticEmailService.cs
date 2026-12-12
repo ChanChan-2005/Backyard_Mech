@@ -34,7 +34,7 @@ public sealed class AutomaticEmailService
             .SingleAsync(cancellationToken);
         var preferences = JsonSerializer.Deserialize<GeneralSettingsValues>(valuesJson) ?? new();
         var nowUtc = DateTime.UtcNow;
-        var garageZone = TimeZoneInfo.FindSystemTimeZoneById(_configuration["GarageTimeZone"] ?? "Asia/Manila");
+        var garageZone = GarageClock.Zone(_configuration);
         var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, garageZone);
 
         if (preferences.EmailAppointmentReminders)

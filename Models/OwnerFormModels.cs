@@ -1,37 +1,63 @@
 using System.ComponentModel.DataAnnotations;
+using Backyard_Mech.Services;
 
 namespace Backyard_Mech.Models
 {
-    public class CustomerFormModel
+    public class CustomerFormModel : IValidatableObject
     {
         public int CustomerId { get; set; }
 
-        [Required, StringLength(120)]
+        [Required, StringLength(100)]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required, StringLength(120)]
+        [Required, StringLength(100)]
         public string LastName { get; set; } = string.Empty;
 
         [Required, CanadianPhone]
         public string Phone { get; set; } = string.Empty;
 
-        [Required, EmailAddress, StringLength(256)]
+        [Required, EmailAddress, StringLength(254)]
         public string Email { get; set; } = string.Empty;
 
-        [Required, StringLength(250)]
-        public string StreetAddress { get; set; } = string.Empty;
+        [StringLength(20), RegularExpression(@"^[^,\r\n]+$", ErrorMessage = "Enter only the unit number.")] public string? UnitNumber { get; set; }
+        [Required, StringLength(20)] public string StreetNumber { get; set; } = string.Empty;
+        [Required, StringLength(100)] public string StreetName { get; set; } = string.Empty;
+        [StringLength(30)] public string? StreetType { get; set; }
+        [StringLength(30)] public string? StreetTypeOther { get; set; }
+        [StringLength(2)] public string? StreetDirection { get; set; }
+        [Required, StringLength(100)] public string City { get; set; } = string.Empty;
+        [Required, StringLength(2)] public string Province { get; set; } = string.Empty;
+        [Required, StringLength(7)]
+        public string PostalCode { get; set; } = string.Empty;
 
-        [StringLength(2000)] public string? Notes { get; set; }
+        [StringLength(1000)] public string? Notes { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext context) => CustomerContactOptions.Validate(
+            FirstName, LastName, Email, UnitNumber, StreetNumber, StreetName, StreetType, StreetTypeOther,
+            StreetDirection, City, Province, PostalCode);
     }
 
-    public class NewCustomerProfileForm
+    public class NewCustomerProfileForm : IValidatableObject
     {
-        [Required, StringLength(120)] public string FirstName { get; set; } = string.Empty;
-        [Required, StringLength(120)] public string LastName { get; set; } = string.Empty;
+        [Required, StringLength(100)] public string FirstName { get; set; } = string.Empty;
+        [Required, StringLength(100)] public string LastName { get; set; } = string.Empty;
         [Required, CanadianPhone] public string Phone { get; set; } = string.Empty;
-        [Required, EmailAddress, StringLength(256)] public string Email { get; set; } = string.Empty;
-        [Required, StringLength(250)] public string StreetAddress { get; set; } = string.Empty;
-        [StringLength(2000)] public string? Notes { get; set; }
+        [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = string.Empty;
+        [StringLength(20), RegularExpression(@"^[^,\r\n]+$", ErrorMessage = "Enter only the unit number.")] public string? UnitNumber { get; set; }
+        [Required, StringLength(20)] public string StreetNumber { get; set; } = string.Empty;
+        [Required, StringLength(100)] public string StreetName { get; set; } = string.Empty;
+        [StringLength(30)] public string? StreetType { get; set; }
+        [StringLength(30)] public string? StreetTypeOther { get; set; }
+        [StringLength(2)] public string? StreetDirection { get; set; }
+        [Required, StringLength(100)] public string City { get; set; } = string.Empty;
+        [Required, StringLength(2)] public string Province { get; set; } = string.Empty;
+        [Required, StringLength(7)]
+        public string PostalCode { get; set; } = string.Empty;
+        [StringLength(1000)] public string? Notes { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext context) => CustomerContactOptions.Validate(
+            FirstName, LastName, Email, UnitNumber, StreetNumber, StreetName, StreetType, StreetTypeOther,
+            StreetDirection, City, Province, PostalCode);
     }
 
     public class AddCustomerWithVehicleForm
@@ -40,29 +66,34 @@ namespace Backyard_Mech.Models
         public VehicleFormModel Vehicle { get; set; } = new();
     }
 
-    public class VehicleFormModel
+    public class VehicleFormModel : IValidatableObject
     {
+        public IEnumerable<ValidationResult> Validate(ValidationContext context) =>
+            Backyard_Mech.Services.VehicleInputRules.Validate(Make, Model, Year, Color, LicensePlate, VIN, Odometer);
+
+        [Range(1, int.MaxValue)]
         public int CustomerId { get; set; }
 
-        [Required, StringLength(100)]
+        [Required, StringLength(50)]
         public string Make { get; set; } = string.Empty;
 
-        [Required, StringLength(100)]
+        [Required, StringLength(50)]
         public string Model { get; set; } = string.Empty;
 
-        [Required, Range(1886, 9999)]
-        public int? Year { get; set; }
+        [Required, RegularExpression("[0-9]{4}")]
+        public string Year { get; set; } = string.Empty;
+        public int? ParsedYear => int.TryParse(Year, out var value) ? value : null;
 
-        [StringLength(50)]
+        [StringLength(30)]
         public string? Color { get; set; }
 
-        [Required, StringLength(40)]
+        [Required, StringLength(10)]
         public string LicensePlate { get; set; } = string.Empty;
 
-        [Range(0, int.MaxValue)]
+        [Range(0, 9999999)]
         public int? Odometer { get; set; }
 
-        [Required, StringLength(40)]
+        [Required, StringLength(17)]
         public string VIN { get; set; } = string.Empty;
     }
 
@@ -241,6 +272,8 @@ namespace Backyard_Mech.Models
         [Range(1, int.MaxValue)]
         public int EmployeeProfileId { get; set; }
 
+        public int WeekOffset { get; set; }
+
         public List<EmployeeShiftDayFormModel> Shifts { get; set; } = new();
     }
 
@@ -386,6 +419,14 @@ namespace Backyard_Mech.Models
         public string Phone { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string StreetAddress { get; set; } = string.Empty;
+        public string UnitNumber { get; set; } = string.Empty;
+        public string StreetNumber { get; set; } = string.Empty;
+        public string StreetName { get; set; } = string.Empty;
+        public string StreetType { get; set; } = string.Empty;
+        public string StreetDirection { get; set; } = string.Empty;
+        public string City { get; set; } = string.Empty;
+        public string Province { get; set; } = string.Empty;
+        public string PostalCode { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
         public string Vehicles { get; set; } = "0 Vehicles";
         public string LastVisit { get; set; } = "No visits";
@@ -396,7 +437,50 @@ namespace Backyard_Mech.Models
     public class CustomerDetailsViewModel
     {
         public Customer Customer { get; set; } = new();
-        public List<Vehicle> Vehicles { get; set; } = new();
+        public List<CustomerVehicleDetailRow> Vehicles { get; set; } = new();
+        public List<CustomerServiceDetailRow> Services { get; set; } = new();
+        public List<CustomerInvoiceDetailRow> Invoices { get; set; } = new();
+        public List<CustomerPaymentDetailRow> Payments { get; set; } = new();
+        public List<AuditLogEntry> Activity { get; set; } = new();
+        public int TotalRegisteredVehicles { get; set; }
+        public int TotalServiceRecords { get; set; }
+        public decimal OutstandingBalance { get; set; }
+        public bool CanEditCustomer { get; set; }
+        public bool CanViewVehicles { get; set; }
+        public bool CanCreateVehicle { get; set; }
+        public bool CanEditVehicle { get; set; }
+        public bool CanViewService { get; set; }
+        public bool CanViewInvoices { get; set; }
+        public bool CanViewActivity { get; set; }
+        public string ActiveTab { get; set; } = "vehicles";
+    }
+
+    public class CustomerVehicleDetailRow
+    {
+        public Vehicle Vehicle { get; set; } = new();
+        public bool IsCurrentOwner { get; set; }
+    }
+
+    public class CustomerServiceDetailRow
+    {
+        public int WorkOrderId { get; set; }
+        public string WorkOrderNumber { get; set; } = string.Empty;
+        public int? VehicleId { get; set; }
+        public DateTime CreatedUtc { get; set; }
+        public string? Status { get; set; }
+    }
+
+    public class CustomerInvoiceDetailRow
+    {
+        public Invoice Invoice { get; set; } = new();
+        public decimal Paid { get; set; }
+        public decimal Balance { get; set; }
+    }
+
+    public class CustomerPaymentDetailRow
+    {
+        public Payment Payment { get; set; } = new();
+        public string InvoiceNumber { get; set; } = string.Empty;
     }
 
     public class EmployeeListItem
@@ -467,6 +551,20 @@ namespace Backyard_Mech.Models
         public int Progress { get; set; }
     }
 
+    public class WorkOrderRatingOption
+    {
+        public int WorkOrderId { get; set; }
+        public string Label { get; set; } = string.Empty;
+    }
+
+    public class WorkOrderCustomerRatingForm
+    {
+        [Range(1, int.MaxValue)] public int WorkOrderId { get; set; }
+        [Range(1, 5)] public int RatingValue { get; set; }
+        [StringLength(1000)] public string? Comment { get; set; }
+        public string Period { get; set; } = "this-month";
+    }
+
     public class EmployeePerformanceMonthRow
     {
         public string Month { get; set; } = string.Empty;
@@ -487,17 +585,22 @@ namespace Backyard_Mech.Models
         public string HighestTech { get; set; } = "Highest: -";
         public IReadOnlyList<EmployeePerformancePersonRow> Employees { get; set; } = Array.Empty<EmployeePerformancePersonRow>();
         public IReadOnlyList<EmployeePerformanceMonthRow> MonthlyEfficiency { get; set; } = Array.Empty<EmployeePerformanceMonthRow>();
+        public IReadOnlyList<WorkOrderRatingOption> RatableWorkOrders { get; set; } = Array.Empty<WorkOrderRatingOption>();
     }
 
     public class EmployeeScheduleCell
     {
+        public DateTime Date { get; set; }
+        public int DayOfWeek { get; set; }
         public string Label { get; set; } = "OFF";
         public string? BreakLabel { get; set; }
+        public string? ExceptionSummary { get; set; }
         public bool IsOff { get; set; } = true;
     }
 
     public class EmployeeScheduleRow
     {
+        public int EmployeeProfileId { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Role { get; set; } = string.Empty;
         public IReadOnlyList<EmployeeScheduleCell> Days { get; set; } = Array.Empty<EmployeeScheduleCell>();
@@ -747,6 +850,7 @@ namespace Backyard_Mech.Models
         public string Priority { get; set; } = "Normal";
         public string PriorityTone { get; set; } = "blue";
         public string Expected { get; set; } = string.Empty;
+        public DateTime? ExpectedDateTime { get; set; }
         public int SortOrder { get; set; }
     }
 

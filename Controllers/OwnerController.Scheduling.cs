@@ -24,7 +24,7 @@ public partial class OwnerController
         }
         var orderIds = orders.Select(x => x.WorkOrderId).ToArray();
         var assignments = await _dbContext.WorkOrderAssignments.Where(x => orderIds.Contains(x.WorkOrderId ?? 0)).ToListAsync();
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(HttpContext.RequestServices.GetRequiredService<IConfiguration>()["GarageTimeZone"] ?? "Asia/Manila");
+        var zone = GarageZone();
         var utcStart = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(start, DateTimeKind.Unspecified), zone);
         var utcEnd = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(end, DateTimeKind.Unspecified), zone);
         foreach (var employee in employees.DistinctBy(x => x.EmployeeProfileId))

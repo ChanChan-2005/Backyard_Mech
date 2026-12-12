@@ -1,18 +1,24 @@
 @{
     var scheduleModel = Model as EmployeeScheduleViewModel;
     var shiftEmployees = scheduleModel?.EmployeeOptions ?? Array.Empty<ProductListingOption>();
+    var canEditSchedule = scheduleModel is null || ViewData["CanEditSchedule"] is true;
 }
 <div class="users-modal-layer" data-users-modal-layer>
     @await Html.PartialAsync("_AddEmployeeModal")
 
-    <section class="users-modal app-modal app-modal--compact" data-modal-id="add-shift" role="dialog" aria-modal="true" aria-labelledby="employee-add-shift-title">
+    <section class="users-modal app-modal app-modal--compact users-shift-modal" data-modal-id="add-shift" role="dialog" aria-modal="true" aria-labelledby="employee-add-shift-title">
         <header class="users-modal-header">
             <h2 id="employee-add-shift-title">Set Weekly Shift</h2>
             <button class="users-modal-close" type="button" data-users-modal-close aria-label="Close">&#215;</button>
         </header>
         <form class="users-modal-form" asp-controller="Owner" asp-action="SetEmployeeShift" method="post" data-weekly-shift-form>
             @Html.AntiForgeryToken()
-            <p>Add working days and set their hours. Days not selected below remain listed as days off.</p>
+            <input type="hidden" name="WeekOffset" value="@(scheduleModel?.WeekOffset ?? 0)" />
+            <div class="users-shift-modal-body" data-shift-modal-body>
+            <p>Review weekly working days and hours. Changes to a weekday apply every week; unselected days remain off.</p>
+            <p class="users-shift-cell-context" data-shift-cell-context hidden></p>
+            <p class="users-shift-exception-context" data-shift-exception-context hidden></p>
+            <fieldset class="users-shift-fields" disabled="@(!canEditSchedule)">
             <label>
                 <span class="users-label">Employee *</span>
                 <select class="users-select" name="EmployeeProfileId" data-shift-employee required>
@@ -42,9 +48,11 @@
             <div class="users-shift-selected-days" data-shift-selected-days aria-live="polite"></div>
             <div class="users-shift-off-days" data-shift-off-days aria-live="polite"></div>
             <div class="users-shift-day-details" data-shift-day-details></div>
+            </fieldset>
+            </div>
             <div class="users-modal-actions">
-                <button class="users-button" type="button" data-users-modal-close>Cancel</button>
-                <button class="users-button-blue" type="submit">Save Weekly Shift</button>
+                <button class="users-button" type="button" data-users-modal-close>@(canEditSchedule ? "Cancel" : "Close")</button>
+                @if (canEditSchedule) { <button class="users-button-blue" type="submit">Save Weekly Shift</button> }
             </div>
         </form>
     </section>

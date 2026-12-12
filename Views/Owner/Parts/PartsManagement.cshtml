@@ -2,8 +2,8 @@
 @inject Backyard_Mech.Services.PermissionService PermissionService
 @{
     Layout = "_AppLayout";
-    ViewData["Title"] = "Parts & Materials Registry";
-    ViewData["PageTitle"] = "Parts & Materials Registry";
+    ViewData["Title"] = "Parts Management";
+    ViewData["PageTitle"] = "Parts Management";
     ViewData["PageSubtitle"] = "INVENTORY > DIRECTORY";
     ViewData["ActiveNav"] = "Parts Management";
     ViewData["ShellClass"] = "parts-shell";
@@ -96,6 +96,9 @@
                 </div>
             </header>
 
+            <div class="parts-pagination-top">
+                <nav class="parts-pagination" aria-label="Product listing pages at top of table" data-parts-pagination></nav>
+            </div>
             <div class="parts-table-scroll"><table class="parts-table" id="product-listings-table">
                 <thead>
                     <tr>
@@ -197,6 +200,9 @@
         </div>
 
         <section class="parts-panel">
+            <div class="parts-pagination-top">
+                <nav class="parts-pagination" aria-label="Inventory pages at top of table" data-parts-pagination></nav>
+            </div>
             <div class="parts-table-scroll"><table class="parts-table" id="parts-inventory-table">
                 <thead>
                     <tr>

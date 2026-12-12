@@ -33,7 +33,7 @@ public partial class OwnerController
     {
         Require(form.ScheduledStart.HasValue && form.ScheduledEnd > form.ScheduledStart, "Completion must be after the start time.");
         var employee = await _dbContext.EmployeeProfiles.FindAsync(form.EmployeeProfileId);
-        Require(employee is { IsActive: true, IsArchived: false, IsDeleted: false }, "Select an active mechanic.");
+        Require(await IsEligibleMechanicAsync(employee), "Select an active mechanic.");
         var bay = await _dbContext.Bays.FirstOrDefaultAsync(item => item.BayId == form.BayId && item.IsActive && !item.IsArchived && !item.IsDeleted);
         Require(bay is not null, "Select an active bay.");
         var linkedAppointment = form.WorkOrderId == 0
@@ -43,7 +43,7 @@ public partial class OwnerController
         if (form.WorkOrderId > 0)
         {
             var helpers = await _dbContext.WorkOrderAssignments.Where(x => x.WorkOrderId == form.WorkOrderId && x.AssignmentRole == "Helper").ToListAsync();
-            var profiles = await _dbContext.EmployeeProfiles.Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).ToListAsync();
+            var profiles = await ActiveMechanicsAsync();
             team.AddRange(profiles.Where(x => helpers.Any(h => h.MechanicName == BuildEmployeeName(x) || (x.UserId != null && h.MechanicUserId == x.UserId))));
         }
         var scheduleError = await ScheduleError(form.ScheduledStart!.Value, form.ScheduledEnd!.Value, form.BayId, team, linkedAppointment, form.WorkOrderId);
@@ -157,7 +157,7 @@ public partial class OwnerController
         Require(!await _dbContext.Invoices.AnyAsync(x => x.WorkOrderId == form.Id && x.InvoiceStatus != "Voided"), "Void the unpaid invoice before reopening this work order.");
         Require(order!.ScheduledStart.HasValue && order.ScheduledEnd.HasValue, "Set a schedule before reopening work.");
         var assignments = await _dbContext.WorkOrderAssignments.Where(x => x.WorkOrderId == form.Id).ToListAsync();
-        var employees = await _dbContext.EmployeeProfiles.Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).ToListAsync();
+        var employees = await ActiveMechanicsAsync();
         var team = employees.Where(x => assignments.Any(a => a.MechanicName == BuildEmployeeName(x) || (x.UserId != null && a.MechanicUserId == x.UserId)));
         var scheduleError = await ScheduleError(order.ScheduledStart!.Value, order.ScheduledEnd!.Value, order.BayId, team, order.AppointmentId, order.WorkOrderId);
         Require(scheduleError is null, scheduleError ?? "Schedule unavailable.");
@@ -297,7 +297,7 @@ public partial class OwnerController
         await UseSubmission(form.SubmissionToken);
         var order = await EditableOrder(form.WorkOrderId);
         var employee = await _dbContext.EmployeeProfiles.FindAsync(form.EmployeeProfileId);
-        Require(employee is { IsActive: true, IsArchived: false, IsDeleted: false }, "Select an active mechanic.");
+        Require(await IsEligibleMechanicAsync(employee), "Select an active mechanic.");
         var name = BuildEmployeeName(employee!);
         var approved = (await ApprovedScope(order)).SingleOrDefault(x => x.LineType == "Labour" && x.EstimateRevisionLineItemId == form.ApprovedEstimateLineId);
         Require(approved is not null, "Select a task from this work order's approved estimate.");

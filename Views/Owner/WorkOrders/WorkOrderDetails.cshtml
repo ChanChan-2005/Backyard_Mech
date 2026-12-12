@@ -106,7 +106,7 @@
                                 <a href="/Owner/WorkOrderEvidencePhoto/@item.WorkOrderEvidenceId" target="_blank" rel="noopener">
                                     <img src="/Owner/WorkOrderEvidencePhoto/@item.WorkOrderEvidenceId" alt="@item.Stage repair photo: @item.Description" loading="lazy" />
                                 </a>
-                                <div><strong>@item.Stage repair</strong><p>@item.Description</p><small>@item.UploadedByName · @item.UploadedUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</small></div>
+                                <div><strong>@item.Stage repair</strong><p>@item.Description</p><small>@item.UploadedByName · @(GarageClock.Local(item.UploadedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt")) local time</small></div>
                             </article>
                         }
                     </div>

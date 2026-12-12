@@ -30,6 +30,12 @@
 .repair-page a { color: #205cb9; }
 .repair-muted { color: #637184; font-size: 13px; }
 .repair-total { font-size: 22px; font-weight: 700; }
+.invoice-payment-receipt { width: 100%; max-width: 900px; margin-inline: auto; }
+.invoice-payment-receipt .invoice-receipt-paper { width: 100%; }
+.invoice-receipt-lines { display: grid; margin: 20px 0; }
+.invoice-receipt-line { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 9px 0; border-bottom: 1px solid #dfe5ec; }
+.invoice-receipt-line > span { display: grid; min-width: 0; }
+.invoice-receipt-line small { color: #64748b; }
 .repair-status { display: inline-block; padding: 4px 9px; border-radius: 4px; background: #edf3fc; color: #225bac; font-size: 13px; font-weight: 600; }
 .repair-dialog { border: 1px solid #c8d3df; border-radius: 6px; padding: 24px; width: min(940px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow-y: auto; color: #202b38; font: 14px/1.5 var(--app-font-family, Arial, Helvetica, sans-serif); }
 .repair-dialog-small { width: min(520px, calc(100vw - 32px)); }
@@ -44,4 +50,12 @@
 .repair-message { padding: 12px 18px; background: #effaf4; border: 1px solid #acd2b9; color: #245d3b; margin-bottom: 16px; }
 .repair-message.error { background: #fff1f1; border-color: #e9b2b2; color: #9a2330; }
 @media (max-width: 650px) { .repair-fields { grid-template-columns: 1fr; } .estimate-edit-row { grid-template-columns: 1fr 1fr; } .estimate-edit-row .line-description { grid-column: 1 / -1; } .repair-section { padding: 14px; } .repair-dialog { padding: 16px; } }
-@media print { .app-sidebar, .app-topbar, .repair-actions, .repair-toolbar, dialog, .repair-message { display: none !important; } .app-main { margin: 0 !important; } .repair-section { break-inside: avoid; } }
+@media print {
+  @page { margin: 5mm; }
+  .app-sidebar, .app-topbar, .repair-actions, .repair-toolbar, dialog, .repair-message { display: none !important; }
+  .app-main { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .repair-section { break-inside: avoid; }
+  .invoice-payment-receipt, .invoice-payment-receipt .invoice-receipt-paper { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  .invoice-payment-receipt { color: #000 !important; font-size: 10pt; }
+  .invoice-receipt-line { break-inside: avoid; }
+}

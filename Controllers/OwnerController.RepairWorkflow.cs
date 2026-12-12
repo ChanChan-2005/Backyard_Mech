@@ -258,6 +258,24 @@ public partial class OwnerController
     {
         var orders = await _dbContext.WorkOrders.AsNoTracking().OrderByDescending(x => x.CreatedUtc).ToListAsync();
         var appointments = await _dbContext.Appointments.AsNoTracking().ToDictionaryAsync(x => x.AppointmentId);
+        var employeeRows = await ActiveMechanicsAsync();
+        var orderIds = orders.Select(x => x.WorkOrderId).ToArray();
+        var assignments = await _dbContext.WorkOrderAssignments.AsNoTracking()
+            .Where(x => orderIds.Contains(x.WorkOrderId ?? 0) && x.AssignmentRole == "Lead")
+            .ToListAsync();
+        var leadMechanicIds = new Dictionary<int, int>();
+        foreach (var order in orders)
+        {
+            var assignment = assignments.FirstOrDefault(x => x.WorkOrderId == order.WorkOrderId);
+            var appointment = appointments.GetValueOrDefault(order.AppointmentId ?? 0);
+            var employee = employeeRows.FirstOrDefault(x =>
+                (!string.IsNullOrWhiteSpace(assignment?.MechanicUserId) && x.UserId == assignment.MechanicUserId) ||
+                (!string.IsNullOrWhiteSpace(assignment?.MechanicName) && string.Equals(BuildEmployeeName(x), assignment.MechanicName, StringComparison.OrdinalIgnoreCase)))
+                ?? employeeRows.FirstOrDefault(x =>
+                    (!string.IsNullOrWhiteSpace(appointment?.AssignedMechanicUserId) && x.UserId == appointment.AssignedMechanicUserId) ||
+                    (!string.IsNullOrWhiteSpace(appointment?.AssignedMechanicName) && string.Equals(BuildEmployeeName(x), appointment.AssignedMechanicName, StringComparison.OrdinalIgnoreCase)));
+            if (employee is not null) leadMechanicIds[order.WorkOrderId] = employee.EmployeeProfileId;
+        }
         var labour = await _dbContext.ServiceEntries.AsNoTracking().Where(x => !workOrderId.HasValue || x.WorkOrderId == workOrderId).ToListAsync();
         var entryIds = labour.Select(x => x.ServiceEntryId).ToArray();
         return new RepairOperationsViewModel { WorkOrderId = workOrderId, PartId = partId, Orders = orders,
@@ -265,7 +283,7 @@ public partial class OwnerController
             Customers = orders.ToDictionary(x => x.WorkOrderId, x => appointments.GetValueOrDefault(x.AppointmentId ?? 0)?.CustomerName ?? "Customer unavailable"),
             Parts = await _dbContext.Parts.AsNoTracking().OrderBy(x => x.Name).ToListAsync(),
             Suppliers = await _dbContext.Suppliers.AsNoTracking().OrderBy(x => x.SupplierName).ToListAsync(),
-            Employees = await _dbContext.EmployeeProfiles.AsNoTracking().Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).ToListAsync(),
+            Employees = employeeRows, WorkOrderLeadMechanicIds = leadMechanicIds,
             Movements = await _dbContext.PartTransactions.AsNoTracking().Where(x => (!workOrderId.HasValue || x.WorkOrderId == workOrderId) && (!partId.HasValue || x.PartId == partId)).OrderByDescending(x => x.PerformedUtc).ToListAsync(),
             Labour = labour, Segments = await _dbContext.ServiceTimeSegments.AsNoTracking().Where(x => entryIds.Contains(x.ServiceEntryId ?? 0)).ToListAsync(),
             Checks = await _dbContext.QualityChecks.AsNoTracking().Where(x => !workOrderId.HasValue || x.WorkOrderId == workOrderId).OrderByDescending(x => x.PerformedUtc).ThenByDescending(x => x.QualityCheckId).ToListAsync(),

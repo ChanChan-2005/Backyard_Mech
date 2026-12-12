@@ -1,4 +1,17 @@
 (function () {
+  const permissionGroups = [...document.querySelectorAll('[data-settings-action-group]')];
+
+  function updateGroupSelectAll() {
+    permissionGroups.forEach(group => {
+      const toggle = group.querySelector('[data-permission-group-select-all]');
+      const permissions = [...group.querySelectorAll('input[name="PermissionIds"]')];
+      if (!toggle) return;
+      const checked = permissions.filter(input => input.checked).length;
+      toggle.checked = permissions.length > 0 && checked === permissions.length;
+      toggle.indeterminate = checked > 0 && checked < permissions.length;
+    });
+  }
+
   document.querySelector('[data-settings-role-filter]')?.addEventListener('input', event => {
     const query = event.target.value.trim().toLocaleLowerCase();
     document.querySelectorAll('[data-settings-role-item]').forEach(item => {
@@ -38,6 +51,10 @@
       input.checked = false;
       input.disabled = false;
     });
+    permissionsForm.querySelectorAll('[data-permission-group-select-all]').forEach(input => {
+      input.disabled = false;
+    });
+    updateGroupSelectAll();
 
     const title = document.querySelector("#permissions-page-title");
     if (title) title.textContent = `Permissions: ${roleName}`;
@@ -62,6 +79,7 @@
     if (selectAllButton) {
       document.querySelectorAll('[data-role-permissions-form] input[name="PermissionIds"]:not(:disabled)')
         .forEach(input => { input.checked = true; });
+      updateGroupSelectAll();
       return;
     }
 
@@ -144,6 +162,12 @@
   document.querySelector("[data-role-permissions-form]")?.addEventListener("change", event => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.type !== "checkbox") return;
+    if (input.matches('[data-permission-group-select-all]')) {
+      input.closest('[data-settings-action-group]').querySelectorAll('input[name="PermissionIds"]:not(:disabled)')
+        .forEach(permission => { permission.checked = input.checked; });
+      updateGroupSelectAll();
+      return;
+    }
     const module = input.dataset.roleBaseModule || input.dataset.roleActionModule;
     if (!module) return;
     const bases = [...document.querySelectorAll("[data-role-base-module]")]
@@ -162,6 +186,8 @@
       details.filter(item => item.dataset.roleActionRequires === input.dataset.roleBaseAction)
         .forEach(item => { item.checked = false; });
     }
+    updateGroupSelectAll();
   });
 
+  updateGroupSelectAll();
 })();

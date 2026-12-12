@@ -99,16 +99,16 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.Customer WHERE Email = N'handzon.corpuz@example.com')
 BEGIN
     INSERT INTO dbo.Customer
-        (FirstName, LastName, Email, Phone, StreetAddress, City, Province, PostalCode, Notes, CreatedUtc, IsActive, IsArchived, IsDeleted)
+        (FirstName, LastName, Email, Phone, StreetNumber, StreetName, StreetType, City, Province, PostalCode, Notes, CreatedUtc, IsActive, IsArchived, IsDeleted)
     VALUES
-        (N'Handzon', N'Corpuz', N'handzon.corpuz@example.com', N'(709) 555-0201', N'120 LeMarchant Road', N'St. John''s', N'NL', N'A1C 2H3', N'Prefers SMS reminders.', DATEADD(day, -28, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Jaypee', N'Francisco', N'jaypee.francisco@example.com', N'(709) 555-0202', N'15 Blackmarsh Road', N'St. John''s', N'NL', N'A1E 1S4', N'Fleet customer, asks for morning appointments.', DATEADD(day, -24, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Charles', N'Almirol', N'charles.almirol@example.com', N'(709) 555-0203', N'88 Portugal Cove Road', N'St. John''s', N'NL', N'A1B 2N8', N'Needs written estimates before work starts.', DATEADD(day, -20, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Alexander', N'Lababo', N'alexander.lababo@example.com', N'(709) 555-0204', N'44 Topsail Road', N'Mount Pearl', N'NL', N'A1N 2K2', N'Weekend pickup preferred.', DATEADD(day, -18, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Denise', N'Labasbas', N'denise.labasbas@example.com', N'(709) 555-0205', N'67 Freshwater Road', N'St. John''s', N'NL', N'A1C 5M2', N'Call before ordering special parts.', DATEADD(day, -14, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Jhanlaine', N'Basco', N'jhanlaine.basco@example.com', N'(709) 555-0206', N'5 Ropewalk Lane', N'St. John''s', N'NL', N'A1E 4P1', N'Returning customer, oil change package.', DATEADD(day, -10, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Gerain', N'Regero', N'gerain.regero@example.com', N'(709) 555-0207', N'72 Thorburn Road', N'St. John''s', N'NL', N'A1B 4R1', N'Drop-off after 8 AM.', DATEADD(day, -7, SYSUTCDATETIME()), 1, 0, 0),
-        (N'Josh', N'Arceo', N'josh.arceo@example.com', N'(709) 555-0208', N'19 Park Avenue', N'Mount Pearl', N'NL', N'A1N 1J1', N'Needs invoice emailed.', DATEADD(day, -5, SYSUTCDATETIME()), 1, 0, 0);
+        (N'Handzon', N'Corpuz', N'handzon.corpuz@example.com', N'(709) 555-0201', N'120', N'LeMarchant', N'RD', N'St. John''s', N'NL', N'A1C 2H3', N'Prefers SMS reminders.', DATEADD(day, -28, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Jaypee', N'Francisco', N'jaypee.francisco@example.com', N'(709) 555-0202', N'15', N'Blackmarsh', N'RD', N'St. John''s', N'NL', N'A1E 1S4', N'Fleet customer, asks for morning appointments.', DATEADD(day, -24, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Charles', N'Almirol', N'charles.almirol@example.com', N'(709) 555-0203', N'88', N'Portugal Cove', N'RD', N'St. John''s', N'NL', N'A1B 2N8', N'Needs written estimates before work starts.', DATEADD(day, -20, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Alexander', N'Lababo', N'alexander.lababo@example.com', N'(709) 555-0204', N'44', N'Topsail', N'RD', N'Mount Pearl', N'NL', N'A1N 2K2', N'Weekend pickup preferred.', DATEADD(day, -18, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Denise', N'Labasbas', N'denise.labasbas@example.com', N'(709) 555-0205', N'67', N'Freshwater', N'RD', N'St. John''s', N'NL', N'A1C 5M2', N'Call before ordering special parts.', DATEADD(day, -14, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Jhanlaine', N'Basco', N'jhanlaine.basco@example.com', N'(709) 555-0206', N'5', N'Ropewalk', N'LANE', N'St. John''s', N'NL', N'A1E 4P1', N'Returning customer, oil change package.', DATEADD(day, -10, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Gerain', N'Regero', N'gerain.regero@example.com', N'(709) 555-0207', N'72', N'Thorburn', N'RD', N'St. John''s', N'NL', N'A1B 4R1', N'Drop-off after 8 AM.', DATEADD(day, -7, SYSUTCDATETIME()), 1, 0, 0),
+        (N'Josh', N'Arceo', N'josh.arceo@example.com', N'(709) 555-0208', N'19', N'Park', N'AVE', N'Mount Pearl', N'NL', N'A1N 1J1', N'Needs invoice emailed.', DATEADD(day, -5, SYSUTCDATETIME()), 1, 0, 0);
 END
 GO
 

@@ -47,6 +47,16 @@ public sealed class WorkOrderSaveForm
     [StringLength(2000)] public string? Notes { get; set; }
 }
 
+public sealed class WorkOrderEstimateOption
+{
+    public int Id { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public int? EmployeeProfileId { get; set; }
+    public int? BayId { get; set; }
+    public DateTime? ScheduledStart { get; set; }
+    public DateTime? ScheduledEnd { get; set; }
+}
+
 public sealed class StockMovementForm
 {
     [Microsoft.AspNetCore.Mvc.ModelBinding.BindRequired]
@@ -163,10 +173,18 @@ public sealed class PaymentSaveForm
     public int PaymentId { get; set; }
     public int InvoiceId { get; set; }
     [MoneyPrecision, Range(typeof(decimal), "0.01", "9999999999999999.99")] public decimal Amount { get; set; }
+    [MoneyPrecision, Range(typeof(decimal), "0", "9999999999999999.99")] public decimal AmountTendered { get; set; }
     [Required, RegularExpression("Cash|Card|Check|Bank Transfer")] public string PaymentMethod { get; set; } = "Cash";
     [StringLength(160)] public string? ReferenceNumber { get; set; }
     [Required] public DateTime? PaidUtc { get; set; }
     [Required, StringLength(1000)] public string Notes { get; set; } = "";
+}
+
+public sealed class PaymentReceiptViewModel
+{
+    public Invoice Invoice { get; set; } = new();
+    public Payment Payment { get; set; } = new();
+    public List<InvoiceLineItem> Lines { get; set; } = new();
 }
 
 public sealed class AdjustmentSaveForm
@@ -213,6 +231,7 @@ public sealed class RepairOperationsViewModel
     public List<Supplier> Suppliers { get; set; } = new();
     public List<PartTransaction> Movements { get; set; } = new();
     public List<EmployeeProfile> Employees { get; set; } = new();
+    public Dictionary<int, int> WorkOrderLeadMechanicIds { get; set; } = new();
     public List<ServiceEntry> Labour { get; set; } = new();
     public List<ServiceTimeSegment> Segments { get; set; } = new();
     public List<QualityCheck> Checks { get; set; } = new();
@@ -223,6 +242,7 @@ public sealed class RepairOperationsViewModel
 public sealed class InvoiceWorkflowViewModel
 {
     public Invoice Invoice { get; set; } = new();
+    public bool PaymentsLocked { get; set; }
     public List<InvoiceLineItem> Lines { get; set; } = new();
     public List<Payment> Payments { get; set; } = new();
     public List<InvoiceAdjustment> Adjustments { get; set; } = new();

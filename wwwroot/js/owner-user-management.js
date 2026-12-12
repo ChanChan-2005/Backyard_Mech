@@ -75,6 +75,7 @@
 
     layer.classList.remove("is-open");
     layer.querySelectorAll(".users-modal").forEach((modal) => modal.classList.remove("is-open"));
+    layer.querySelector('[data-shift-modal-body]')?.scrollTo(0, 0);
   };
 
   const shiftForm = layer?.querySelector('[data-weekly-shift-form]');
@@ -205,6 +206,39 @@
       activeDay = dayOrder.find(day => days.has(day)) ?? null;
       renderDays();
     });
+    const cellContext = shiftForm.querySelector('[data-shift-cell-context]');
+    const exceptionContext = shiftForm.querySelector('[data-shift-exception-context]');
+    const shiftTitle = layer.querySelector('#employee-add-shift-title');
+    document.querySelectorAll('[data-schedule-cell]').forEach(trigger => {
+      trigger.addEventListener('click', () => {
+        shiftTitle.textContent = shiftForm.querySelector('button[type="submit"]') ? 'View or Edit Weekly Shift' : 'View Weekly Shift';
+        employee.value = trigger.dataset.scheduleEmployeeId || '';
+        employee.dispatchEvent(new Event('change'));
+        const day = Number(trigger.dataset.scheduleDay);
+        activeDay = days.has(day) ? day : null;
+        renderDays();
+        cellContext.textContent = `${employee.selectedOptions[0]?.textContent || 'Employee'} — ${trigger.dataset.scheduleDate}: ${trigger.dataset.scheduleStatus}. Changes here update this weekday every week.`;
+        cellContext.hidden = false;
+        exceptionContext.replaceChildren();
+        const exception = trigger.dataset.scheduleException;
+        exceptionContext.hidden = !exception;
+        if (exception) {
+          exceptionContext.append(document.createTextNode(`${exception} `));
+          const link = document.createElement('a');
+          link.href = '/Owner/StaffAvailability';
+          link.textContent = 'Manage this date’s exception';
+          exceptionContext.append(link);
+        }
+      });
+    });
+    document.querySelector('[data-users-modal="add-shift"]:not([data-schedule-cell])')?.addEventListener('click', () => {
+      shiftTitle.textContent = 'Set Weekly Shift';
+      employee.value = '';
+      employee.dispatchEvent(new Event('change'));
+      cellContext.hidden = true;
+      exceptionContext.hidden = true;
+      exceptionContext.replaceChildren();
+    });
     shiftForm.addEventListener('submit', event => {
       const incompleteDay = dayOrder.find(day => days.has(day) && fields.some(([field]) => !days.get(day)[field]));
       if (incompleteDay === undefined) return;
@@ -249,6 +283,12 @@
 
       layer.classList.add("is-open");
       target.classList.add("is-open");
+      if (target.matches('[data-modal-id="add-shift"]')) {
+        requestAnimationFrame(() => {
+          target.scrollTop = 0;
+          target.querySelector('[data-shift-modal-body]').scrollTop = 0;
+        });
+      }
     });
   });
 

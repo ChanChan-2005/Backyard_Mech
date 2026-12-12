@@ -15,7 +15,7 @@ public partial class OwnerController
         Require(!tool.NextCalibrationDueUtc.HasValue || tool.NextCalibrationDueUtc.Value.Date >= DateTime.UtcNow.Date, "This tool is overdue for calibration and cannot be borrowed.");
         Require(!await _dbContext.ToolCheckouts.AnyAsync(x => x.ToolId == tool.ToolId && x.ReturnedUtc == null), "This tool is already borrowed.");
         var employee = await _dbContext.EmployeeProfiles.FindAsync(form.EmployeeProfileId);
-        Require(employee is { IsActive: true, IsArchived: false, IsDeleted: false }, "Choose an active mechanic.");
+        Require(await IsEligibleMechanicAsync(employee), "Choose an active mechanic.");
         if (form.WorkOrderId.HasValue)
         {
             var order = await _dbContext.WorkOrders.FindAsync(form.WorkOrderId.Value);
@@ -79,7 +79,6 @@ public partial class OwnerController
         var maintenance = await _dbContext.ToolMaintenances.Where(x => x.ToolId == form.ToolId && x.PerformedUtc == null)
             .OrderByDescending(x => x.ToolMaintenanceId).FirstOrDefaultAsync();
         Require(maintenance is not null, "There is no open maintenance record for this tool.");
-        Require(form.NextDueUtc is null || form.NextDueUtc.Value.Date >= DateTime.UtcNow.Date, "Next calibration date cannot be in the past.");
         Require(form.ConditionAfter is "Excellent" or "Good" or "Fair", "A damaged tool cannot be returned to service.");
         maintenance!.PerformedUtc = DateTime.UtcNow;
         maintenance.PerformedByUserId = HttpContext.Session.GetString("UserId");

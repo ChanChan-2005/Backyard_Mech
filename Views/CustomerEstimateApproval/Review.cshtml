@@ -24,7 +24,7 @@
                 <label>Response<select name="Decision" required><option value="">Choose your response</option><option value="Approved">Approve all work</option><option value="Partially Approved">Approve selected items only</option><option value="Declined">Decline the estimate</option><option value="Changes Requested">Ask the shop to revise it</option></select></label>
                 <label>Note to the shop<textarea name="CustomerNote" maxlength="1000" placeholder="Required when asking for changes"></textarea></label>
             </div>
-            <p>This link expires @Model.ExpiresUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt").</p>
+            <p>This link expires @(GarageClock.Local(Model.ExpiresUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt")) Newfoundland Time.</p>
             <button class="primary" type="submit">Send response</button>
         </form>
     </section>

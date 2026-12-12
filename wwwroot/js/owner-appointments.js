@@ -83,7 +83,84 @@
         };
         customer.addEventListener('change', filter); vehicle.addEventListener('change', filter); filter();
         odometer?.addEventListener('input', filter);
+        const mechanicSelect = form.querySelector('[data-mechanic-select]');
+        const mechanicNotice = form.querySelector('[data-mechanic-availability]');
+        const scheduledDate = form.elements.ScheduledDate;
+        const startTime = form.elements.StartTime;
+        const endTime = form.elements.EndTime;
+        let availabilityRequest = 0;
+        let availabilityReady = false;
+        const mechanicOptions = mechanicSelect ? [...mechanicSelect.options].filter(option => option.value) : [];
+        const unassignedOption = mechanicSelect?.querySelector('option[value=""]');
+        let requestedMechanicId = mechanicSelect?.value || '';
+        mechanicSelect?.addEventListener('change', () => { requestedMechanicId = mechanicSelect.value; });
+        const showCheckingState = message => {
+            if (!mechanicSelect) return;
+            if (mechanicSelect.value) requestedMechanicId = mechanicSelect.value;
+            mechanicSelect.disabled = true;
+            mechanicOptions.forEach(option => option.remove());
+            if (unassignedOption && !unassignedOption.isConnected) mechanicSelect.prepend(unassignedOption);
+            if (mechanicNotice) {
+                mechanicNotice.textContent = message;
+                mechanicNotice.hidden = !message;
+            }
+        };
+        const updateMechanicAvailability = async () => {
+            if (!mechanicSelect) return;
+            availabilityReady = false;
+            if (!scheduledDate?.value || !startTime?.value || !endTime?.value) {
+                showCheckingState('Enter the appointment date and time to see available mechanics.');
+                return;
+            }
+            const requestId = ++availabilityRequest;
+            showCheckingState('Checking mechanic availability...');
+            const query = new URLSearchParams({ scheduledDate: scheduledDate.value, startTime: startTime.value, endTime: endTime.value });
+            if (form.elements.AppointmentId?.value) query.set('appointmentId', form.elements.AppointmentId.value);
+            try {
+                const response = await fetch(`/Owner/AppointmentMechanicAvailability?${query}`, { headers: { 'Accept': 'application/json' } });
+                if (!response.ok || response.redirected) throw new Error('Availability check was not authorized.');
+                const result = await response.json();
+                if (!Array.isArray(result.unavailable)) throw new Error('Invalid availability response.');
+                if (requestId !== availabilityRequest) return;
+                const unavailable = new Map(result.unavailable.map(item => [String(item.id), item.reason]));
+                let availableCount = 0;
+                mechanicOptions.forEach(option => {
+                    if (!option.dataset.baseLabel) option.dataset.baseLabel = option.textContent;
+                    const reason = unavailable.get(option.value);
+                    option.textContent = option.dataset.baseLabel;
+                    if (reason && requestedMechanicId === option.value) requestedMechanicId = '';
+                    if (!reason) {
+                        mechanicSelect.append(option);
+                        availableCount++;
+                    } else {
+                        option.remove();
+                    }
+                });
+                mechanicSelect.value = requestedMechanicId;
+                mechanicSelect.disabled = false;
+                availabilityReady = true;
+                if (mechanicNotice) {
+                    mechanicNotice.textContent = availableCount ? '' : 'No mechanics are available for this time.';
+                    mechanicNotice.hidden = availableCount > 0;
+                }
+            } catch {
+                if (requestId !== availabilityRequest) return;
+                showCheckingState('Could not check mechanic availability. Refresh the page or adjust the schedule.');
+            }
+        };
+        [scheduledDate, startTime, endTime].forEach(input => input?.addEventListener('change', updateMechanicAvailability));
+        form.closest('dialog')?.addEventListener('intake:open', updateMechanicAvailability);
+        updateMechanicAvailability();
         form.addEventListener('submit', event => {
+            if (mechanicSelect && !availabilityReady) {
+                event.preventDefault();
+                form.querySelectorAll('button').forEach(button => { button.disabled = false; });
+                if (mechanicNotice) {
+                    mechanicNotice.textContent = 'Wait for mechanic availability to finish checking before saving.';
+                    mechanicNotice.hidden = false;
+                }
+                return;
+            }
             const isWalkIn = form.elements.IsWalkIn?.value === 'true';
             if (!isWalkIn && !form.querySelector('input[name="ServiceIds"]:checked')) {
                 event.preventDefault(); form.querySelectorAll('button').forEach(button => { button.disabled = false; });
@@ -100,6 +177,14 @@
         const categorySelect = picker.querySelector('[data-service-category]');
         const options = [...picker.querySelectorAll('[data-service-option]')];
         const count = picker.querySelector('[data-service-count]');
+        let selectedList = picker.querySelector('[data-service-selected]');
+        if (!selectedList) {
+            selectedList = document.createElement('div');
+            selectedList.className = 'intake-service-selected';
+            selectedList.dataset.serviceSelected = '';
+            selectedList.setAttribute('aria-live', 'polite');
+            toggle.insertAdjacentElement('afterend', selectedList);
+        }
         const empty = picker.querySelector('[data-service-empty]');
         const update = () => {
             const term = searchInput.value.trim().toLowerCase();
@@ -111,8 +196,31 @@
                 if (matches) visible++;
             });
             empty.hidden = visible > 0;
-            const selectedCount = picker.querySelectorAll('input[name="ServiceIds"]:checked').length;
-            count.textContent = selectedCount ? `${selectedCount} selected` : 'None selected';
+            const selectedNames = options
+                .filter(option => option.querySelector('input[name="ServiceIds"]').checked)
+                .map(option => option.querySelector('input[name="ServiceIds"]').parentElement.querySelector('span').firstChild.textContent.trim());
+            count.textContent = selectedNames.length ? `${selectedNames.length} selected` : 'None selected';
+            selectedList.replaceChildren(...options
+                .filter(option => option.querySelector('input[name="ServiceIds"]').checked)
+                .map(option => {
+                    const checkbox = option.querySelector('input[name="ServiceIds"]');
+                    const name = option.querySelector('span').firstChild.textContent.trim();
+                    const item = document.createElement('span');
+                    item.className = 'intake-service-chip';
+                    const label = document.createElement('span');
+                    label.textContent = name;
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'intake-service-remove';
+                    remove.textContent = '×';
+                    remove.setAttribute('aria-label', `Remove ${name}`);
+                    remove.addEventListener('click', () => {
+                        checkbox.checked = false;
+                        update();
+                    });
+                    item.append(label, remove);
+                    return item;
+                }));
         };
         toggle.addEventListener('click', () => {
             const open = toggle.getAttribute('aria-expanded') !== 'true';

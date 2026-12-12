@@ -1,5 +1,11 @@
-param([string]$BaseUrl='http://127.0.0.1:5099',[string]$ConnectionString='Server=.\SQLEXPRESS;Database=Bakyard_Mech;Integrated Security=True;TrustServerCertificate=True',[string]$Login='admin123',[string]$Password='admin123')
+param([string]$BaseUrl='http://127.0.0.1:5099',[string]$ConnectionString='',[string]$Login='admin123',[string]$Password='admin123')
 $ErrorActionPreference='Stop'
+if (-not $ConnectionString) {
+    $projectRoot=Split-Path $PSScriptRoot -Parent
+    $localSettings=Join-Path $projectRoot 'appsettings.Local.json'
+    $settingsPath=if(Test-Path $localSettings){$localSettings}else{Join-Path $projectRoot 'appsettings.json'}
+    $ConnectionString=(Get-Content $settingsPath -Raw | ConvertFrom-Json).ConnectionStrings.DefaultConnection
+}
 $db=New-Object System.Data.SqlClient.SqlConnection $ConnectionString
 $db.Open()
 function Sql($query){$cmd=$db.CreateCommand();$cmd.CommandText=$query;try{$cmd.ExecuteScalar()}finally{$cmd.Dispose()}}
@@ -12,6 +18,14 @@ function Stamp($path,$dialog){$html=(GetPage $path).Content;[regex]::Match($html
 function AStamp($id){Stamp '/Owner/Appointments' "appointment-edit-$id"}
 function VStamp{Stamp "/Owner/VehicleHistory/$vehicle" 'transfer-owner'}
 $mark='IntakeSmoke-'+[Guid]::NewGuid().ToString('N').Substring(0,12)
+$suffix=([Guid]::NewGuid().ToString('N') -replace '[^0-9]','').PadRight(6,'0').Substring(0,6)
+$vinChars=('1HGCM82603A'+$suffix).ToCharArray()
+$vinValues=@{A=1;B=2;C=3;D=4;E=5;F=6;G=7;H=8;J=1;K=2;L=3;M=4;N=5;P=7;R=9;S=2;T=3;U=4;V=5;W=6;X=7;Y=8;Z=9}
+$weights=@(8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2)
+$sum=0; for($i=0;$i -lt 17;$i++){ $number=0; if([int]::TryParse([string]$vinChars[$i],[ref]$number)){$sum+=$number*$weights[$i]}else{$sum+=$vinValues[[string]$vinChars[$i]]*$weights[$i]} }
+$check=$sum%11; $vinChars[8]=if($check -eq 10){'X'}else{[char]([int][char]'0'+$check)}
+$vin=-join $vinChars
+$plate=[Guid]::NewGuid().ToString('N').Substring(0,8).ToUpperInvariant()
 $owner=$customer=$next=$vehicle=$service=$second=$staff=$reader=0
 try {
     $owner=[int](Sql "INSERT Users(Email,UserName,PasswordHash,Role,IsActive,CreatedAt) SELECT N'$mark',N'$mark',PasswordHash,N'Owner',1,GETUTCDATE() FROM Users WHERE Email=N'$Login'; SELECT CAST(SCOPE_IDENTITY() AS int);")
@@ -23,15 +37,29 @@ try {
     $next=[int](Sql "INSERT Customer(FirstName,LastName,CreatedUtc,IsActive,IsArchived,IsDeleted) VALUES(N'$mark',N'Second',GETUTCDATE(),1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $service=[int](Sql "INSERT Service(ServiceName,IsActive) VALUES(N'$mark-one',1); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $second=[int](Sql "INSERT Service(ServiceName,IsActive) VALUES(N'$mark-two',1); SELECT CAST(SCOPE_IDENTITY() AS int);")
-    $staff=[int](Sql "INSERT EmployeeProfile(FirstName,LastName,IsActive,IsArchived,IsDeleted) VALUES(N'$mark',N'Tech',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
-    $vform=@{CustomerId=$customer;Make='Test';Model='Intake';Year=2024;VIN=$mark;LicensePlate=$mark;Odometer=100}
+    $staff=[int](Sql "INSERT EmployeeProfile(FirstName,LastName,JobTitle,IsActive,IsArchived,IsDeleted) VALUES(N'$mark',N'Tech',N'Technician',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $vform=@{CustomerId=$customer;Make='Test';Model='Intake';Year=2024;VIN=$vin;LicensePlate=$plate;Odometer=100}
     $null=Post 'AddVehicle' $vform
-    $vehicle=[int](Sql "SELECT VehicleId FROM Vehicle WHERE VIN=N'$mark'")
+    $vehicle=[int](Sql "SELECT VehicleId FROM Vehicle WHERE VIN=N'$vin'")
     Check ($vehicle -gt 0) 'Vehicle registration saved'
+    $selectedPage=(GetPage "/Owner/VehicleHistory?customerId=$customer").Content
+    Check ($selectedPage -match "value=`"$customer`" selected=`"selected`"") 'Filtered customer is preselected in Add Vehicle'
     Check ((Sql "SELECT COUNT(*) FROM VehicleOdometerHistory WHERE VehicleId=$vehicle") -eq 1) 'Initial odometer recorded in history'
     Check ((Sql "SELECT OwnerMiddleName FROM VehicleOwnership WHERE VehicleId=$vehicle") -eq 'Middle') 'Owner name snapshot includes middle name'
     $null=Post 'AddVehicle' $vform
-    Check ((Sql "SELECT COUNT(*) FROM Vehicle WHERE VIN=N'$mark'") -eq 1) 'Duplicate VIN or plate rejected'
+    Check ((Sql "SELECT COUNT(*) FROM Vehicle WHERE VIN=N'$vin'") -eq 1) 'Duplicate VIN rejected'
+    $invalid=$vform.Clone();$invalid.VIN='INVALID';$invalid.Year='02024';$invalid.Make='X'*51
+    $null=Post 'AddVehicle' $invalid
+    Check ((Sql "SELECT COUNT(*) FROM Vehicle WHERE VehicleId=$vehicle") -eq 1 -and (Sql "SELECT COUNT(*) FROM Vehicle WHERE VIN=N'INVALID'") -eq 0) 'Invalid year, VIN and excessive make rejected by server'
+    $invalidOwner=$vform.Clone();$invalidOwner.CustomerId=99999999
+    $null=Post 'AddVehicle' $invalidOwner
+    Check ((Sql "SELECT COUNT(*) FROM Vehicle WHERE VIN=N'$vin'") -eq 1) 'Unknown owner ID rejected by server'
+    $edit=@{VehicleId=$vehicle;Expected=(VStamp);Make='X'*51;Model='Intake';Year='02024';Color='Blue2';VIN=$vin;LicensePlate=$plate}
+    $null=Post 'UpdateVehicle' $edit
+    Check ((Sql "SELECT Make FROM Vehicle WHERE VehicleId=$vehicle") -eq 'Test') 'Invalid edit rejected by server'
+    $edit.Make='Tested';$edit.Year='2024';$edit.Color='Deep Blue'
+    $null=Post 'UpdateVehicle' $edit
+    Check ((Sql "SELECT Make FROM Vehicle WHERE VehicleId=$vehicle") -eq 'Tested') 'Valid edit saved'
     $stamp=VStamp
     $null=Post 'RecordVehicleOdometer' @{VehicleId=$vehicle;Expected=$stamp;Odometer=99}
     Check ((Sql "SELECT Odometer FROM Vehicle WHERE VehicleId=$vehicle") -eq 100) 'Decreasing mileage rejected'
@@ -42,6 +70,9 @@ try {
     $null=Post 'RecordVehicleOdometer' @{VehicleId=$vehicle;Expected=$stamp;Odometer=110}
     $null=Post 'RecordVehicleOdometer' @{VehicleId=$vehicle;Expected=$stamp;Odometer=110}
     Check ((Sql "SELECT COUNT(*) FROM VehicleOdometerHistory WHERE VehicleId=$vehicle") -eq 3) 'Same-reading replay cannot duplicate odometer history'
+    $stamp=VStamp
+    $null=Post 'RecordVehicleOdometer' @{VehicleId=$vehicle;Expected=$stamp;Odometer=100;AuthorityVerified='true';CorrectionReason='Verified prior entry mistake'}
+    Check ((Sql "SELECT Odometer FROM Vehicle WHERE VehicleId=$vehicle") -eq 100 -and (Sql "SELECT COUNT(*) FROM VehicleOdometerHistory WHERE VehicleId=$vehicle AND IsCorrection=1") -eq 1) 'Authorized odometer correction preserves history'
     $transfer=@{VehicleId=$vehicle;Expected=(VStamp);CustomerId=$next;Reason='Verified sale';AuthorityVerified='false'}
     $null=Post 'TransferVehicleOwnership' $transfer
     Check ((Sql "SELECT COUNT(*) FROM VehicleOwnership WHERE VehicleId=$vehicle") -eq 1) 'Ownership transfer requires authority verification'
@@ -82,7 +113,7 @@ try {
     $null=Post 'CheckInAppointment' $checkin
     Check ([DBNull]::Value.Equals((Sql "SELECT CheckedInUtc FROM Appointment WHERE AppointmentId=$appointment"))) 'Future appointment cannot be checked in early'
     # Move only this test fixture to today to exercise the arrival transition.
-    $today=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Singapore Standard Time').ToString('yyyy-MM-dd')
+    $today=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow,'Newfoundland Standard Time').ToString('yyyy-MM-dd')
     $null=Sql "UPDATE Appointment SET ScheduledStart='$($today)T10:00:00',ScheduledEnd='$($today)T11:00:00' WHERE AppointmentId=$appointment"
     $html=(GetPage '/Owner/Appointments').Content
     Check ($html.Contains("data-intake-open=`"checkin-$appointment`"") -and $html.Contains("data-intake-open=`"cancel-$appointment`"")) 'Eligible appointments expose Check In and Cancel actions in the table'
@@ -100,6 +131,9 @@ try {
     $walkin.Odometer=140
     $null=Post 'CreateAppointment' $walkin
     Check ((Sql "SELECT COUNT(*) FROM Appointment WHERE VehicleId=$vehicle AND AppointmentType='Walk-in' AND CheckedInUtc IS NOT NULL") -eq 2) 'Walk-in check-in succeeds when no service is selected'
+    $pastDate=[DateTime]::ParseExact($today,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture).AddDays(-7).ToString('yyyy-MM-dd')
+    $null=Post 'CreateAppointment' @{CustomerId=$next;VehicleId=$vehicle;ScheduledDate=$pastDate;StartTime='09:00';EndTime='10:00';'ServiceIds[0]'=$service;Notes='Historical booking'}
+    Check ((Sql "SELECT COUNT(*) FROM Appointment WHERE VehicleId=$vehicle AND ScheduledStart >= '$($pastDate)T00:00:00' AND ScheduledStart < '$($pastDate)T23:59:59' AND AppointmentType='Scheduled'") -eq 1) 'Past appointment date and time can be saved'
     Check ((Sql "SELECT COUNT(*) FROM AuditLogEntry WHERE EntityName='Vehicle' AND EntityId='$vehicle'") -ge 4) 'Vehicle changes audited'
 
     $token=Token (GetPage '/Owner/Appointments').Content
@@ -120,7 +154,8 @@ try {
     Check ($status -eq 403) 'Read-only user cannot bypass permission through direct POST'
     Write-Output 'Vehicle intake smoke tests completed.'
 } finally {
-    if($vehicle -gt 0){$null=Sql "DELETE VehicleOdometerHistory WHERE VehicleId=$vehicle; DELETE QueueStatusHistory WHERE AppointmentId IN (SELECT AppointmentId FROM Appointment WHERE VehicleId=$vehicle); DELETE AppointmentService WHERE AppointmentId IN (SELECT AppointmentId FROM Appointment WHERE VehicleId=$vehicle); DELETE Appointment WHERE VehicleId=$vehicle; DELETE VehicleOwnership WHERE VehicleId=$vehicle; DELETE Vehicle WHERE VehicleId=$vehicle;"}
+    if($vehicle -gt 0){$null=Sql "DELETE AuditLogEntry WHERE (EntityName=N'Vehicle' AND EntityId=CONVERT(nvarchar(20),$vehicle)) OR (EntityName=N'Appointment' AND EntityId IN (SELECT CONVERT(nvarchar(20),AppointmentId) FROM Appointment WHERE VehicleId=$vehicle)); DELETE VehicleOdometerHistory WHERE VehicleId=$vehicle; DELETE QueueStatusHistory WHERE AppointmentId IN (SELECT AppointmentId FROM Appointment WHERE VehicleId=$vehicle); DELETE AppointmentService WHERE AppointmentId IN (SELECT AppointmentId FROM Appointment WHERE VehicleId=$vehicle); DELETE Appointment WHERE VehicleId=$vehicle; DELETE VehicleOwnership WHERE VehicleId=$vehicle; DELETE Vehicle WHERE VehicleId=$vehicle;"}
+    if($customer -gt 0){$null=Sql "DELETE AuditLogEntry WHERE EntityName=N'Customer' AND EntityId IN (CONVERT(nvarchar(20),$customer),CONVERT(nvarchar(20),$next));"}
     $null=Sql "DELETE EmployeeProfile WHERE EmployeeProfileId=$staff; DELETE Service WHERE ServiceId IN ($service,$second); DELETE Customer WHERE CustomerId IN ($customer,$next); DELETE AccountSecurity WHERE UserId IN ($owner,$reader); DELETE Users WHERE Id IN ($owner,$reader); DELETE RolePermission WHERE RoleId=N'$mark'; DELETE AppRole WHERE RoleKey=N'$mark';"
     $db.Dispose()
 }

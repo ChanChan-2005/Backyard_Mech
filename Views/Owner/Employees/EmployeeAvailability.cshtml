@@ -8,8 +8,14 @@
     ViewData["ShellClass"] = "users-shell";
 }
 
+@section BeforePageToolbar {
+    <div class="app-page-back-row">
+        <a class="users-button" asp-action="Employees" asp-route-view="all">&#8592; User Management</a>
+        <a class="users-button" asp-action="EmployeeDetails" asp-route-id="@Model.EmployeeProfileId">Back to Employee</a>
+    </div>
+}
+
 @section TopbarActions {
-    <a class="users-button" asp-action="EmployeeDetails" asp-route-id="@Model.EmployeeProfileId">Back to Employee</a>
     @if (Model.CanEdit) { <button class="users-button-blue" type="submit" form="weekly-availability-form">Save Availability</button> }
 }
 

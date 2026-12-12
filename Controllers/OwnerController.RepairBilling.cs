@@ -128,6 +128,13 @@ public partial class OwnerController
         return invoice!;
     }
 
+    private async Task EnsureInvoicePaymentsEditable(Invoice invoice)
+    {
+        var vehicleReleased = invoice.WorkOrderId.HasValue && await _dbContext.WorkOrders
+            .AnyAsync(x => x.WorkOrderId == invoice.WorkOrderId.Value && x.ReleasedUtc != null);
+        Require(!vehicleReleased, "Payments are locked because the vehicle has been released to the customer.");
+    }
+
     private async Task UseSubmission(Guid token)
     {
         Require(token != Guid.Empty, "Reload the form before submitting.");
@@ -159,12 +166,29 @@ public partial class OwnerController
         return SavePayment(form);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> InvoicePaymentReceipt(int id)
+    {
+        var payment = await _dbContext.Payments.AsNoTracking().FirstOrDefaultAsync(x => x.PaymentId == id && x.Amount > 0);
+        if (payment?.InvoiceId is not int invoiceId) return NotFound();
+        var invoice = await _dbContext.Invoices.AsNoTracking().FirstOrDefaultAsync(x => x.InvoiceId == invoiceId);
+        if (invoice is null) return NotFound();
+        var lines = await _dbContext.InvoiceLineItems.AsNoTracking().Where(x => x.InvoiceId == invoiceId).ToListAsync();
+        return View(new PaymentReceiptViewModel { Invoice = invoice, Payment = payment, Lines = lines });
+    }
+
     private Task<IActionResult> SavePayment(PaymentSaveForm form) => SaveWorkflow(async () =>
     {
         await UseSubmission(form.SubmissionToken);
         var invoice = await OpenInvoice(form.InvoiceId);
+        await EnsureInvoicePaymentsEditable(invoice);
         Require(form.PaidUtc.HasValue && form.PaidUtc.Value.Date >= invoice.IssuedUtc.Date && form.PaidUtc.Value.Date <= DateTime.UtcNow.Date, "Payment date must fall between the invoice date and today.");
+        Require(form.PaymentMethod == "Cash" ? form.AmountTendered >= form.Amount : form.AmountTendered == 0,
+            form.PaymentMethod == "Cash" ? "Cash received must cover the payment amount." : "Cash received is only entered for cash payments.");
         Require(form.PaymentMethod == "Cash" || !string.IsNullOrWhiteSpace(form.ReferenceNumber), "Enter a reference number for a non-cash payment.");
+        var otherPayments = await _dbContext.Payments.Where(x => x.InvoiceId == invoice.InvoiceId && x.PaymentId != form.PaymentId)
+            .SumAsync(x => x.Amount ?? 0);
+        Require(otherPayments + form.Amount <= (invoice.Total ?? 0), "Payment amount cannot exceed the invoice balance.");
         Payment payment;
         if (form.PaymentId == 0)
         {
@@ -178,13 +202,17 @@ public partial class OwnerController
             WorkflowAudit("Payment", form.PaymentId, "Before edit", payment);
         }
         payment.Amount = form.Amount;
+        payment.AmountTendered = form.PaymentMethod == "Cash" ? form.AmountTendered : 0;
+        payment.ChangeGiven = form.PaymentMethod == "Cash" ? form.AmountTendered - form.Amount : 0;
         payment.PaymentMethod = form.PaymentMethod;
         payment.ReferenceNumber = form.ReferenceNumber?.Trim();
         payment.PaidUtc = form.PaidUtc;
         payment.Notes = form.Notes.Trim();
+        await _dbContext.SaveChangesAsync();
+        payment.ReceiptNumber ??= $"RCP-{invoice.InvoiceNumber}-{payment.PaymentId:0000}";
         await RefreshInvoiceStatus(invoice);
         WorkflowAudit("Payment", payment.PaymentId, form.PaymentId == 0 ? "Record payment" : "Edit payment", form);
-        return RedirectToAction(nameof(InvoiceDetails), new { id = invoice.InvoiceId });
+        return RedirectToAction(nameof(InvoicePaymentReceipt), new { id = payment.PaymentId });
     }, nameof(InvoiceDetails), new { id = form.InvoiceId });
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -193,6 +221,7 @@ public partial class OwnerController
         var payment = await _dbContext.Payments.FindAsync(form.Id);
         Require(payment?.InvoiceId is not null && payment.Amount > 0, "Payment is missing or already voided.");
         var invoice = await OpenInvoice(payment!.InvoiceId!.Value);
+        await EnsureInvoicePaymentsEditable(invoice);
         WorkflowAudit("Payment", form.Id, "Void payment", new { Original = payment, form.Reason });
         payment.Notes = $"Voided payment of {CurrencyDisplay.Cad(payment.Amount)}: {form.Reason}. {payment.Notes}";
         payment.Amount = 0;

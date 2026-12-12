@@ -1,7 +1,7 @@
 @{
     var bayOptions = ViewData["BayOptions"] as IReadOnlyList<ProductListingOption> ?? Array.Empty<ProductListingOption>();
     var employeeOptions = ViewData["EmployeeOptions"] as IReadOnlyList<ProductListingOption> ?? Array.Empty<ProductListingOption>();
-    var approvedEstimateOptions = ViewData["ApprovedEstimateOptions"] as IReadOnlyList<ProductListingOption> ?? Array.Empty<ProductListingOption>();
+    var approvedEstimateOptions = ViewData["ApprovedEstimateOptions"] as IReadOnlyList<WorkOrderEstimateOption> ?? Array.Empty<WorkOrderEstimateOption>();
 }
 <div class="wo-modal" data-workorder-modal-panel="create-work-order" aria-hidden="true">
     <div class="wo-modal-backdrop" data-workorder-modal-close></div>
@@ -27,7 +27,7 @@
                             <option value="" selected disabled>Select approved estimate</option>
                             @foreach (var estimate in approvedEstimateOptions)
                             {
-                                <option value="@estimate.Id">@estimate.Label</option>
+                                <option value="@estimate.Id" data-employee-id="@estimate.EmployeeProfileId" data-bay-id="@estimate.BayId" data-start="@(estimate.ScheduledStart?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-end="@(estimate.ScheduledEnd?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "")">@estimate.Label</option>
                             }
                         </select>
                     </label>

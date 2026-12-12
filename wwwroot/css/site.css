@@ -37,9 +37,16 @@ body {
 }
 
 form label .required-marker,
-.required-marker {
-  color: #dc2626;
-  font-weight: 900;
+.required-marker,
+.modal-required-indicator {
+  display: inline !important;
+  margin-left: 5px !important;
+  color: #dc2626 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  vertical-align: baseline;
+  white-space: nowrap;
 }
 
 .app-toast {

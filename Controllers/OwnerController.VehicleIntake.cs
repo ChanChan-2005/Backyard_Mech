@@ -1,12 +1,14 @@
 using Backyard_Mech.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Backyard_Mech.Services;
 
 namespace Backyard_Mech.Controllers;
 
 public partial class OwnerController
 {
     private DateTime GarageNow() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, GarageZone());
+    private DateTime GarageLocal(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), GarageZone());
     private static string OwnerName(Customer c) => string.Join(" ", new[] { c.FirstName, c.MiddleName, c.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)));
     private static string StaffName(EmployeeProfile e) => NormalizeText($"{e.FirstName} {e.LastName}".Trim(), e.Email ?? "Employee");
     private Task<bool> IntakePermission(string module, string action) => _permissionService.HasPermissionAsync(HttpContext.Session.GetString("UserRole"), module, action);
@@ -30,6 +32,8 @@ public partial class OwnerController
             if (customer is null) return NotFound();
             page.CustomerName = OwnerName(customer);
         }
+        if (!id.HasValue && page.CanCreate && openAction == "register-vehicle")
+            page.OpenAction = openAction;
         if (id.HasValue)
         {
             page.Selected = page.Vehicles.FirstOrDefault();
@@ -74,12 +78,10 @@ public partial class OwnerController
 
     private Task<IActionResult> RegisterVehicle(VehicleFormModel f) => SaveWorkflow(async () => {
         var customer = await ActiveIntakeCustomer(f.CustomerId);
-        Require(f.Year is >= 1886 && f.Year <= GarageNow().Year + 1, "Enter a valid model year.");
-        Require(f.Odometer is null or >= 0, "Odometer cannot be negative.");
-        Require(f.Make.Trim().Length <= 100 && f.Model.Trim().Length <= 100 && (f.Color?.Length ?? 0) <= 50 && f.VIN.Trim().Length <= 50 && f.LicensePlate.Trim().Length <= 50, "One or more vehicle fields are too long.");
-        var vin = f.VIN.Trim().ToUpperInvariant(); var plate = f.LicensePlate.Trim().ToUpperInvariant();
-        Require(!await _dbContext.Vehicles.AnyAsync(x => x.VIN == vin || x.LicensePlate == plate), "This VIN or plate is already registered, including archived records. Find the existing vehicle instead.");
-        var vehicle = new Vehicle { VIN = vin, LicensePlate = plate, Make = f.Make.Trim(), Model = f.Model.Trim(), Year = f.Year, Color = Clean(f.Color), OwnerFullName = OwnerName(customer), CreatedUtc = DateTime.UtcNow };
+        Require(!VehicleInputRules.Validate(f.Make, f.Model, f.Year, f.Color, f.LicensePlate, f.VIN, f.Odometer).Any(), "Check the vehicle details and try again.");
+        var vin = VehicleInputRules.NormalizeVin(f.VIN); var plate = VehicleInputRules.NormalizePlate(f.LicensePlate);
+        Require(!await _dbContext.Vehicles.AnyAsync(x => x.VIN == vin), "This VIN is already registered, including archived records. Find the existing vehicle instead.");
+        var vehicle = new Vehicle { VIN = vin, LicensePlate = plate, Make = f.Make.Trim(), Model = f.Model.Trim(), Year = f.ParsedYear, Color = Clean(f.Color), OwnerFullName = OwnerName(customer), CreatedUtc = DateTime.UtcNow };
         _dbContext.Vehicles.Add(vehicle); await _dbContext.SaveChangesAsync();
         AddOwnership(vehicle, customer, DateTime.UtcNow);
         if (f.Odometer.HasValue) await AppendOdometer(vehicle, f.Odometer.Value);
@@ -87,21 +89,23 @@ public partial class OwnerController
         return RedirectToAction(nameof(VehicleHistory), new { id = vehicle.VehicleId });
     }, nameof(VehicleHistory));
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(16384)]
     public Task<IActionResult> UpdateVehicle(UpdateVehicleForm f) => SaveWorkflow(async () => {
         var vehicle = await ActiveIntakeVehicle(f.VehicleId);
         Require(await VehicleStamp(vehicle) == f.Expected, "Vehicle changed. Refresh before saving.");
-        Require(f.Year is >= 1886 && f.Year <= GarageNow().Year + 1, "Enter a valid model year.");
-        var vin = f.VIN.Trim().ToUpperInvariant();
-        var plate = f.LicensePlate.Trim().ToUpperInvariant();
-        Require(!await _dbContext.Vehicles.AnyAsync(x => x.VehicleId != vehicle.VehicleId && (x.VIN == vin || x.LicensePlate == plate)),
-            "This VIN or plate is already registered to another vehicle.");
+        Require(!VehicleInputRules.Validate(f.Make, f.Model, f.Year, f.Color, f.LicensePlate, f.VIN, null, validateVin: false).Any(), "Check the vehicle details and try again.");
+        var vin = VehicleInputRules.NormalizeVin(f.VIN);
+        var plate = VehicleInputRules.NormalizePlate(f.LicensePlate);
+        // Existing nonstandard VINs can remain on their original record; any correction must be a valid VIN.
+        Require(vin == vehicle.VIN || VehicleInputRules.ValidVin(vin), "A changed VIN must be a valid 17-character VIN with the correct check digit.");
+        Require(!await _dbContext.Vehicles.AnyAsync(x => x.VehicleId != vehicle.VehicleId && x.VIN == vin),
+            "This VIN is already registered to another vehicle.");
         var before = new { vehicle.VIN, vehicle.LicensePlate, vehicle.Make, vehicle.Model, vehicle.Year, vehicle.Color };
         vehicle.VIN = vin;
         vehicle.LicensePlate = plate;
         vehicle.Make = f.Make.Trim();
         vehicle.Model = f.Model.Trim();
-        vehicle.Year = f.Year;
+        vehicle.Year = f.ParsedYear;
         vehicle.Color = Clean(f.Color);
         await _dbContext.SaveChangesAsync();
         WorkflowAudit("Vehicle", vehicle.VehicleId, "Edit", new { Before = before, After = new { vehicle.VIN, vehicle.LicensePlate, vehicle.Make, vehicle.Model, vehicle.Year, vehicle.Color } });
@@ -139,19 +143,29 @@ public partial class OwnerController
         return RedirectToAction(nameof(VehicleHistory), new { id = v.VehicleId });
     }, nameof(VehicleHistory), new { id = f.VehicleId });
 
-    private async Task AppendOdometer(Vehicle v, int value, int? appointmentId = null)
+    private async Task AppendOdometer(Vehicle v, int value, int? appointmentId = null, string? correctionReason = null)
     {
-        var highest = await _dbContext.VehicleOdometerHistories.Where(x => x.VehicleId == v.VehicleId).MaxAsync(x => x.Odometer);
-        Require(value >= 0 && value >= Math.Max(v.Odometer ?? 0, highest ?? 0), "Odometer cannot be lower than the vehicle's recorded mileage. Verify the reading.");
+        var previous = v.Odometer ?? await _dbContext.VehicleOdometerHistories.Where(x => x.VehicleId == v.VehicleId)
+            .OrderByDescending(x => x.VehicleOdometerHistoryId).Select(x => x.Odometer).FirstOrDefaultAsync() ?? 0;
+        var isCorrection = value < previous;
+        Require(value is >= 0 and <= 9999999, "Odometer must be 0 to 9,999,999 kilometres.");
+        Require(!isCorrection || (!string.IsNullOrWhiteSpace(correctionReason) && correctionReason.Trim().Length >= 10),
+            "A lower odometer reading requires an authorized correction and a reason of at least 10 characters.");
         v.Odometer = value;
         _dbContext.VehicleOdometerHistories.Add(new VehicleOdometerHistory { VehicleId = v.VehicleId, AppointmentId = appointmentId, Odometer = value,
+            IsCorrection = isCorrection, CorrectionReason = isCorrection ? correctionReason!.Trim() : null,
             RecordedUtc = DateTime.UtcNow, RecordedByUserId = HttpContext.Session.GetString("UserId"), RecordedByName = HttpContext.Session.GetString("UserName") });
-        WorkflowAudit("Vehicle", v.VehicleId, "Odometer recorded", new { Odometer = value, AppointmentId = appointmentId });
+        WorkflowAudit("Vehicle", v.VehicleId, isCorrection ? "Odometer corrected" : "Odometer recorded",
+            new { Previous = previous, Odometer = value, AppointmentId = appointmentId, CorrectionReason = isCorrection ? correctionReason : null });
     }
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> RecordVehicleOdometer(RecordOdometerForm f) => SaveWorkflow(async () => {
         var v = await ActiveIntakeVehicle(f.VehicleId); Require(await VehicleStamp(v) == f.Expected, "Vehicle changed. Refresh before recording mileage.");
-        await AppendOdometer(v, f.Odometer!.Value);
+        var previous = v.Odometer ?? 0;
+        if (f.Odometer!.Value < previous)
+            Require(f.AuthorityVerified && !string.IsNullOrWhiteSpace(f.CorrectionReason) && f.CorrectionReason.Trim().Length >= 10,
+                "Verify authority and enter a correction reason of at least 10 characters.");
+        await AppendOdometer(v, f.Odometer.Value, correctionReason: f.Odometer.Value < previous ? f.CorrectionReason : null);
         return RedirectToAction(nameof(VehicleHistory), new { id = v.VehicleId });
     }, nameof(VehicleHistory), new { id = f.VehicleId });
 
@@ -171,7 +185,7 @@ public partial class OwnerController
             CanInspect = await IntakePermission("Inspections", "Create"),
             Customers = await _dbContext.Customers.AsNoTracking().Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).OrderBy(x => x.FirstName).ToListAsync(),
             Bays = await _dbContext.Bays.AsNoTracking().Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).OrderBy(x => x.BayNumber).ToListAsync(),
-            Employees = await _dbContext.EmployeeProfiles.AsNoTracking().Where(x => x.IsActive && !x.IsArchived && !x.IsDeleted).OrderBy(x => x.FirstName).ToListAsync(),
+            Employees = await ActiveMechanicsAsync(),
             Services = await _dbContext.Services.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.ServiceName).ToListAsync(),
             ServiceCategories = await _dbContext.ServiceCategories.AsNoTracking().Where(x => x.IsActive).OrderBy(x => x.CategoryName).ToListAsync() };
         var vehicles = await _dbContext.Vehicles.AsNoTracking().ToDictionaryAsync(x => x.VehicleId);
@@ -183,7 +197,7 @@ public partial class OwnerController
         var owners = await _dbContext.VehicleOwnerships.AsNoTracking().Where(x => x.OwnershipEndUtc == null && (x.OwnershipStartUtc == null || x.OwnershipStartUtc <= DateTime.UtcNow)).ToListAsync();
         page.Vehicles = owners.Where(x => x.CustomerId.HasValue && vehicles.TryGetValue(x.VehicleId ?? 0, out var v) && !v.IsArchived && !v.IsDeleted)
             .Select(x => new AppointmentVehicleOption { VehicleId = x.VehicleId!.Value, CustomerId = x.CustomerId!.Value,
-                MinimumOdometer = Math.Max((int)(vehicles[x.VehicleId.Value].Odometer ?? 0), highestReadings.GetValueOrDefault(x.VehicleId.Value)),
+                MinimumOdometer = vehicles[x.VehicleId.Value].Odometer ?? highestReadings.GetValueOrDefault(x.VehicleId.Value),
                 Label = $"{BuildVehicleName(vehicles[x.VehicleId.Value])} - {vehicles[x.VehicleId.Value].LicensePlate}" }).ToList();
         var rows = await _dbContext.Appointments.AsNoTracking().OrderByDescending(x => x.ScheduledStart).ToListAsync();
         ViewData["UpcomingNotificationFocus"] = string.Equals(notification, "upcoming", StringComparison.OrdinalIgnoreCase);
@@ -215,6 +229,23 @@ public partial class OwnerController
         return View("~/Views/Owner/Appointments/Appointments.cshtml", page);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> AppointmentMechanicAvailability(DateTime scheduledDate, TimeSpan startTime, TimeSpan endTime, int? appointmentId = null)
+    {
+        if (scheduledDate == default || startTime < TimeSpan.Zero || startTime >= TimeSpan.FromDays(1) || endTime < TimeSpan.Zero || endTime >= TimeSpan.FromDays(1))
+            return Json(new { unavailable = Array.Empty<object>() });
+
+        var start = scheduledDate.Date.Add(startTime);
+        var end = scheduledDate.Date.Add(endTime);
+        var unavailable = new List<object>();
+        foreach (var employee in await ActiveMechanicsAsync())
+        {
+            var error = await ScheduleError(start, end, null, new[] { employee }, appointmentId);
+            if (error is not null) unavailable.Add(new { id = employee.EmployeeProfileId, reason = error });
+        }
+        return Json(new { unavailable });
+    }
+
     private Task<IActionResult> SaveIntakeAppointment(AppointmentFormModel f, bool creating) => SaveWorkflow(async () => {
         var a = creating ? new Appointment() : await _dbContext.Appointments.FindAsync(f.AppointmentId);
         Require(a is not null, "Appointment not found.");
@@ -227,7 +258,7 @@ public partial class OwnerController
         if (creating && f.IsWalkIn) { f.ScheduledDate = now.Date; f.StartTime = now.TimeOfDay; f.EndTime = now.AddHours(1).TimeOfDay; }
         Require(f.ScheduledDate != default && f.StartTime >= TimeSpan.Zero && f.StartTime < TimeSpan.FromDays(1) && f.EndTime >= TimeSpan.Zero && f.EndTime < TimeSpan.FromDays(1), "Enter a valid date and time.");
         var start = f.ScheduledDate.Date.Add(f.StartTime); var end = f.IsWalkIn ? start.AddHours(1) : f.ScheduledDate.Date.Add(f.EndTime);
-        Require(f.IsWalkIn || start >= now.AddMinutes(-5), "Schedule the appointment in the future.");
+        Require(f.IsWalkIn || start >= now, "Appointment start time must be in the future. Choose a later time.");
         var references = await LoadAppointmentReferencesAsync(f); Require(references.Error is null, references.Error ?? "Invalid appointment references.");
         var conflict = await ValidateAppointmentScheduleAsync(f, start, end, references.Employee); Require(conflict is null, conflict ?? "Schedule conflict.");
         var ids = f.ServiceIds.Distinct().ToList();
@@ -269,7 +300,7 @@ public partial class OwnerController
         var assigned = string.IsNullOrWhiteSpace(a.AssignedMechanicName) && string.IsNullOrWhiteSpace(a.AssignedMechanicUserId) ? null :
             await _dbContext.EmployeeProfiles.FirstOrDefaultAsync(x =>
                 (!string.IsNullOrEmpty(a.AssignedMechanicUserId) && x.UserId == a.AssignedMechanicUserId) || (x.FirstName + " " + x.LastName) == a.AssignedMechanicName);
-        Require((string.IsNullOrWhiteSpace(a.AssignedMechanicName) && string.IsNullOrWhiteSpace(a.AssignedMechanicUserId)) || assigned is { IsActive: true, IsArchived: false, IsDeleted: false }, "The assigned mechanic is no longer available. Edit the appointment first.");
+        Require((string.IsNullOrWhiteSpace(a.AssignedMechanicName) && string.IsNullOrWhiteSpace(a.AssignedMechanicUserId)) || await IsEligibleMechanicAsync(assigned), "The assigned mechanic is no longer available. Edit the appointment first.");
         Require(a.ScheduledStart.HasValue && a.ScheduledEnd.HasValue, "Reschedule this appointment with a valid start and end time.");
         var scheduleError = await ValidateAppointmentScheduleAsync(new AppointmentFormModel { AppointmentId = a.AppointmentId, VehicleId = v.VehicleId, BayId = a.BayId }, a.ScheduledStart.Value, a.ScheduledEnd.Value, assigned);
         Require(scheduleError is null, scheduleError ?? "Schedule conflict.");

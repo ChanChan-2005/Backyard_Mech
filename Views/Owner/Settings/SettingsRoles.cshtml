@@ -110,6 +110,10 @@
                                 var group = permissionGroups[rowIndex];
                                 <details class="permission-group" data-settings-action-group>
                                     <summary>@group.Key</summary>
+                                    <label class="permission-group-select-all">
+                                        <input type="checkbox" data-permission-group-select-all disabled="@(Model.IsSystemProtected || !Model.CanEditRole)" />
+                                        <span>Select all</span>
+                                    </label>
                                     <div class="permission-list">
                                     @foreach (var row in group)
                                     {

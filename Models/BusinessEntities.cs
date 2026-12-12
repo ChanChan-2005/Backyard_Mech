@@ -122,9 +122,15 @@ namespace Backyard_Mech.Models
         public string? Email { get; set; }
         public string? Phone { get; set; }
         public string? StreetAddress { get; set; }
+        public string? UnitNumber { get; set; }
+        public string? StreetNumber { get; set; }
+        public string? StreetName { get; set; }
+        public string? StreetType { get; set; }
+        public string? StreetDirection { get; set; }
         public string? City { get; set; }
         public string? Province { get; set; }
         public string? PostalCode { get; set; }
+        public string CountryCode { get; set; } = "CA";
         public string? Notes { get; set; }
         public DateTime CreatedUtc { get; set; }
         public bool IsActive { get; set; } = true;
@@ -174,6 +180,8 @@ namespace Backyard_Mech.Models
         public int? VehicleId { get; set; }
         public int? AppointmentId { get; set; }
         public int? Odometer { get; set; }
+        public bool IsCorrection { get; set; }
+        public string? CorrectionReason { get; set; }
         public DateTime RecordedUtc { get; set; }
         public string? RecordedByUserId { get; set; }
         public string? RecordedByName { get; set; }
@@ -443,6 +451,16 @@ namespace Backyard_Mech.Models
         public DateTime AssignedUtc { get; set; }
     }
 
+    public class WorkOrderCustomerRating
+    {
+        public int WorkOrderCustomerRatingId { get; set; }
+        public int WorkOrderId { get; set; }
+        public int RatingValue { get; set; }
+        public string? Comment { get; set; }
+        public DateTime RecordedUtc { get; set; }
+        public string? RecordedByName { get; set; }
+    }
+
     public class WorkOrderEvidence
     {
         public int WorkOrderEvidenceId { get; set; }
@@ -604,8 +622,11 @@ namespace Backyard_Mech.Models
         public int PaymentId { get; set; }
         public int? InvoiceId { get; set; }
         public decimal? Amount { get; set; }
+        public decimal? AmountTendered { get; set; }
+        public decimal? ChangeGiven { get; set; }
         public string? PaymentMethod { get; set; }
         public string? ReferenceNumber { get; set; }
+        public string? ReceiptNumber { get; set; }
         public DateTime? PaidUtc { get; set; }
         public string? ReceivedByUserId { get; set; }
         public string? ReceivedByName { get; set; }

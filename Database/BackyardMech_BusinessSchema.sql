@@ -202,16 +202,22 @@ GO
 IF OBJECT_ID(N'dbo.Customer', N'U') IS NULL
 CREATE TABLE dbo.Customer (
     CustomerId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Customer PRIMARY KEY,
-    FirstName NVARCHAR(120) NULL,
+    FirstName NVARCHAR(100) NULL,
     MiddleName NVARCHAR(120) NULL,
-    LastName NVARCHAR(120) NULL,
-    Email NVARCHAR(256) NULL,
-    Phone NVARCHAR(40) NULL,
+    LastName NVARCHAR(100) NULL,
+    Email NVARCHAR(254) NULL,
+    Phone NVARCHAR(20) NULL,
     StreetAddress NVARCHAR(250) NULL,
-    City NVARCHAR(120) NULL,
-    Province NVARCHAR(120) NULL,
-    PostalCode NVARCHAR(20) NULL,
-    Notes NVARCHAR(MAX) NULL,
+    UnitNumber NVARCHAR(20) NULL,
+    StreetNumber NVARCHAR(20) NULL,
+    StreetName NVARCHAR(100) NULL,
+    StreetType NVARCHAR(30) NULL,
+    StreetDirection NVARCHAR(2) NULL,
+    City NVARCHAR(100) NULL,
+    Province NVARCHAR(2) NULL,
+    PostalCode NVARCHAR(7) NULL,
+    CountryCode NVARCHAR(2) NOT NULL CONSTRAINT DF_Customer_CountryCode DEFAULT (N'CA'),
+    Notes NVARCHAR(1000) NULL,
     CreatedUtc DATETIME2 NOT NULL CONSTRAINT DF_Customer_CreatedUtc DEFAULT (SYSUTCDATETIME()),
     IsActive BIT NOT NULL CONSTRAINT DF_Customer_IsActive DEFAULT (1),
     IsArchived BIT NOT NULL CONSTRAINT DF_Customer_IsArchived DEFAULT (0),
@@ -226,12 +232,12 @@ GO
 IF OBJECT_ID(N'dbo.Vehicle', N'U') IS NULL
 CREATE TABLE dbo.Vehicle (
     VehicleId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Vehicle PRIMARY KEY,
-    VIN NVARCHAR(40) NULL,
-    Make NVARCHAR(120) NULL,
-    Model NVARCHAR(120) NULL,
+    VIN NVARCHAR(17) NULL,
+    Make NVARCHAR(50) NULL,
+    Model NVARCHAR(50) NULL,
     Year INT NULL,
-    LicensePlate NVARCHAR(40) NULL,
-    Color NVARCHAR(80) NULL,
+    LicensePlate NVARCHAR(10) NULL,
+    Color NVARCHAR(30) NULL,
     OwnerFullName NVARCHAR(260) NULL,
     Odometer INT NULL,
     CreatedUtc DATETIME2 NOT NULL CONSTRAINT DF_Vehicle_CreatedUtc DEFAULT (SYSUTCDATETIME()),
@@ -241,8 +247,13 @@ CREATE TABLE dbo.Vehicle (
     DeletedUtc DATETIME2 NULL,
     ArchiveReason NVARCHAR(500) NULL,
     DeleteReason NVARCHAR(500) NULL,
-    CONSTRAINT CK_Vehicle_Odometer CHECK (Odometer IS NULL OR Odometer >= 0)
+    CONSTRAINT CK_Vehicle_Odometer CHECK (Odometer IS NULL OR Odometer BETWEEN 0 AND 9999999),
+    CONSTRAINT CK_Vehicle_Year CHECK (Year IS NULL OR Year BETWEEN 1900 AND 9999)
 );
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Vehicle') AND name = N'IX_Vehicle_VIN')
+    CREATE UNIQUE INDEX IX_Vehicle_VIN ON dbo.Vehicle(VIN) WHERE VIN IS NOT NULL;
 GO
 
 IF OBJECT_ID(N'dbo.Vehicle', N'U') IS NOT NULL
@@ -305,6 +316,12 @@ GO
 
 IF OBJECT_ID(N'dbo.Customer', N'U') IS NOT NULL
 BEGIN
+    IF COL_LENGTH(N'dbo.Customer', N'UnitNumber') IS NULL ALTER TABLE dbo.Customer ADD UnitNumber NVARCHAR(20) NULL;
+    IF COL_LENGTH(N'dbo.Customer', N'StreetNumber') IS NULL ALTER TABLE dbo.Customer ADD StreetNumber NVARCHAR(20) NULL;
+    IF COL_LENGTH(N'dbo.Customer', N'StreetName') IS NULL ALTER TABLE dbo.Customer ADD StreetName NVARCHAR(150) NULL;
+    IF COL_LENGTH(N'dbo.Customer', N'StreetType') IS NULL ALTER TABLE dbo.Customer ADD StreetType NVARCHAR(30) NULL;
+    IF COL_LENGTH(N'dbo.Customer', N'StreetDirection') IS NULL ALTER TABLE dbo.Customer ADD StreetDirection NVARCHAR(2) NULL;
+    IF COL_LENGTH(N'dbo.Customer', N'CountryCode') IS NULL ALTER TABLE dbo.Customer ADD CountryCode NVARCHAR(2) NOT NULL CONSTRAINT DF_Customer_CountryCode DEFAULT (N'CA') WITH VALUES;
     IF COL_LENGTH(N'dbo.Customer', N'IsActive') IS NULL ALTER TABLE dbo.Customer ADD IsActive BIT NOT NULL CONSTRAINT DF_Customer_IsActive DEFAULT (1);
     IF COL_LENGTH(N'dbo.Customer', N'IsArchived') IS NULL ALTER TABLE dbo.Customer ADD IsArchived BIT NOT NULL CONSTRAINT DF_Customer_IsArchived DEFAULT (0);
     IF COL_LENGTH(N'dbo.Customer', N'IsDeleted') IS NULL ALTER TABLE dbo.Customer ADD IsDeleted BIT NOT NULL CONSTRAINT DF_Customer_IsDeleted DEFAULT (0);
@@ -571,6 +588,18 @@ CREATE TABLE dbo.WorkOrderAssignment (
 );
 GO
 
+IF OBJECT_ID(N'dbo.WorkOrderCustomerRating', N'U') IS NULL
+CREATE TABLE dbo.WorkOrderCustomerRating (
+    WorkOrderCustomerRatingId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_WorkOrderCustomerRating PRIMARY KEY,
+    WorkOrderId INT NOT NULL CONSTRAINT FK_WorkOrderCustomerRating_WorkOrder REFERENCES dbo.WorkOrder(WorkOrderId),
+    RatingValue INT NOT NULL CONSTRAINT CK_WorkOrderCustomerRating_Value CHECK (RatingValue BETWEEN 1 AND 5),
+    Comment NVARCHAR(1000) NULL,
+    RecordedUtc DATETIME2 NOT NULL CONSTRAINT DF_WorkOrderCustomerRating_RecordedUtc DEFAULT (SYSUTCDATETIME()),
+    RecordedByName NVARCHAR(120) NULL,
+    CONSTRAINT UX_WorkOrderCustomerRating_WorkOrder UNIQUE (WorkOrderId)
+);
+GO
+
 IF OBJECT_ID(N'dbo.AppointmentService', N'U') IS NULL
 CREATE TABLE dbo.AppointmentService (
     AppointmentServiceId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AppointmentService PRIMARY KEY,
@@ -818,8 +847,11 @@ CREATE TABLE dbo.Payment (
     PaymentId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Payment PRIMARY KEY,
     InvoiceId INT NULL,
     Amount DECIMAL(18,2) NULL,
+    AmountTendered DECIMAL(18,2) NULL,
+    ChangeGiven DECIMAL(18,2) NULL,
     PaymentMethod NVARCHAR(80) NULL,
     ReferenceNumber NVARCHAR(120) NULL,
+    ReceiptNumber NVARCHAR(160) NULL,
     PaidUtc DATETIME2 NULL,
     ReceivedByUserId NVARCHAR(450) NULL,
     ReceivedByName NVARCHAR(256) NULL,
@@ -848,6 +880,8 @@ CREATE TABLE dbo.VehicleOdometerHistory (
     VehicleId INT NULL,
     AppointmentId INT NULL,
     Odometer INT NULL,
+    IsCorrection BIT NOT NULL CONSTRAINT DF_VehicleOdometerHistory_IsCorrection DEFAULT (0),
+    CorrectionReason NVARCHAR(500) NULL,
     RecordedUtc DATETIME2 NOT NULL CONSTRAINT DF_VehicleOdometerHistory_RecordedUtc DEFAULT (SYSUTCDATETIME()),
     RecordedByUserId NVARCHAR(450) NULL,
     RecordedByName NVARCHAR(256) NULL,

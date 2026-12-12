@@ -46,6 +46,7 @@ namespace Backyard_Mech.Data
         public DbSet<EstimateRevisionLineItem> EstimateRevisionLineItems => Set<EstimateRevisionLineItem>();
         public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
         public DbSet<WorkOrderAssignment> WorkOrderAssignments => Set<WorkOrderAssignment>();
+        public DbSet<WorkOrderCustomerRating> WorkOrderCustomerRatings => Set<WorkOrderCustomerRating>();
         public DbSet<WorkOrderEvidence> WorkOrderEvidence => Set<WorkOrderEvidence>();
         public DbSet<ServiceEntry> ServiceEntries => Set<ServiceEntry>();
         public DbSet<ServiceTimeSegment> ServiceTimeSegments => Set<ServiceTimeSegment>();
@@ -152,10 +153,38 @@ namespace Backyard_Mech.Data
                 entity.Property(policy => policy.RecordsDispositionPolicyId).ValueGeneratedNever();
                 entity.Property(policy => policy.RetentionUnit).HasMaxLength(20).IsRequired();
             });
-            modelBuilder.Entity<Customer>().ToTable("Customer");
-            modelBuilder.Entity<Vehicle>().ToTable("Vehicle");
+            modelBuilder.Entity<Customer>(entity =>
+            {
+                entity.ToTable("Customer");
+                entity.Property(x => x.FirstName).HasMaxLength(100);
+                entity.Property(x => x.LastName).HasMaxLength(100);
+                entity.Property(x => x.Email).HasMaxLength(254);
+                entity.Property(x => x.Phone).HasMaxLength(20);
+                entity.Property(x => x.UnitNumber).HasMaxLength(20);
+                entity.Property(x => x.StreetNumber).HasMaxLength(20);
+                entity.Property(x => x.StreetName).HasMaxLength(100);
+                entity.Property(x => x.StreetType).HasMaxLength(30);
+                entity.Property(x => x.StreetDirection).HasMaxLength(2);
+                entity.Property(x => x.City).HasMaxLength(100);
+                entity.Property(x => x.Province).HasMaxLength(2);
+                entity.Property(x => x.PostalCode).HasMaxLength(7);
+                entity.Property(x => x.CountryCode).HasMaxLength(2).HasDefaultValue("CA");
+                entity.Property(x => x.Notes).HasMaxLength(1000);
+            });
+            modelBuilder.Entity<Vehicle>(entity => {
+                entity.ToTable("Vehicle");
+                entity.Property(x => x.VIN).HasMaxLength(17);
+                entity.Property(x => x.Make).HasMaxLength(50);
+                entity.Property(x => x.Model).HasMaxLength(50);
+                entity.Property(x => x.LicensePlate).HasMaxLength(10);
+                entity.Property(x => x.Color).HasMaxLength(30);
+                entity.HasIndex(x => x.VIN).IsUnique().HasFilter("[VIN] IS NOT NULL");
+            });
             modelBuilder.Entity<VehicleOwnership>().ToTable("VehicleOwnership");
-            modelBuilder.Entity<VehicleOdometerHistory>().ToTable("VehicleOdometerHistory");
+            modelBuilder.Entity<VehicleOdometerHistory>(entity => {
+                entity.ToTable("VehicleOdometerHistory");
+                entity.Property(x => x.CorrectionReason).HasMaxLength(500);
+            });
             modelBuilder.Entity<Bay>().ToTable("Bay");
             modelBuilder.Entity<BayMaintenanceSchedule>().ToTable("BayMaintenanceSchedule");
             modelBuilder.Entity<Appointment>().ToTable("Appointment");
@@ -178,6 +207,15 @@ namespace Backyard_Mech.Data
             modelBuilder.Entity<EstimateRevisionLineItem>().ToTable("EstimateRevisionLineItem");
             modelBuilder.Entity<WorkOrder>().ToTable("WorkOrder");
             modelBuilder.Entity<WorkOrderAssignment>().ToTable("WorkOrderAssignment");
+            modelBuilder.Entity<WorkOrderCustomerRating>(entity =>
+            {
+                entity.ToTable("WorkOrderCustomerRating");
+                entity.HasIndex(x => x.WorkOrderId).IsUnique();
+                entity.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
+                entity.Property(x => x.Comment).HasMaxLength(1000);
+                entity.Property(x => x.RecordedByName).HasMaxLength(120);
+                entity.ToTable(table => table.HasCheckConstraint("CK_WorkOrderCustomerRating_Value", "RatingValue BETWEEN 1 AND 5"));
+            });
             modelBuilder.Entity<WorkOrderEvidence>().ToTable("WorkOrderEvidence");
             modelBuilder.Entity<ServiceEntry>(entity =>
             {

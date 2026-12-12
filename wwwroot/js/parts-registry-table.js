@@ -9,7 +9,7 @@
         const search = filters.querySelector('input[type="search"]');
         const selects = [...filters.querySelectorAll('[data-parts-filter]')];
         const count = panel.querySelector('[data-parts-count]');
-        const pagination = panel.querySelector('[data-parts-pagination]');
+        const paginations = [...panel.querySelectorAll('[data-parts-pagination]')];
         const noun = table.id === 'parts-inventory-table' ? 'part' : 'product listing';
         let page = notificationTarget ? Math.floor(rows.indexOf(notificationTarget) / pageSize) + 1 : 1;
         const empty = document.createElement('tr');
@@ -36,19 +36,19 @@
             const start = matches.length ? (page - 1) * pageSize + 1 : 0;
             const end = Math.min(page * pageSize, matches.length);
             count.textContent = `Showing ${start}–${end} of ${matches.length} ${noun}${matches.length === 1 ? '' : 's'}`;
-            pagination.replaceChildren();
-            pagination.hidden = pages <= 1;
-            if (pages <= 1) return;
-            const addButton = (label, target, disabled = false, current = false) => {
+            const addButton = (pagination, label, target, disabled = false, current = false) => {
                 const button = document.createElement('button');
                 button.type = 'button'; button.textContent = label; button.disabled = disabled;
                 if (current) { button.classList.add('active'); button.setAttribute('aria-current', 'page'); }
                 button.addEventListener('click', () => { page = target; render(); });
                 pagination.append(button);
             };
-            addButton('Previous', page - 1, page === 1);
-            for (let number = 1; number <= pages; number++) addButton(String(number), number, false, number === page);
-            addButton('Next', page + 1, page === pages);
+            paginations.forEach(pagination => {
+                pagination.replaceChildren();
+                addButton(pagination, 'Previous', page - 1, page === 1);
+                for (let number = 1; number <= pages; number++) addButton(pagination, String(number), number, false, number === page);
+                addButton(pagination, 'Next', page + 1, page === pages);
+            });
         };
         const reset = () => { page = 1; render(); };
         search.addEventListener('input', reset);

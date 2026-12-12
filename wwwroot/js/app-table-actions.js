@@ -115,6 +115,7 @@
       const cells = actionIndex >= 0 ? [row.cells[actionIndex]].filter(Boolean) : [...row.cells];
       cells.forEach(cell => {
         const actionControls = [...cell.querySelectorAll('a, button')].filter(control => {
+          if (control.matches('[data-schedule-cell]')) return false;
           if (control.closest('table') !== table) return false;
           if (actionIndex >= 0) return true;
           return actionType(controlLabel(control)) !== null;
@@ -139,9 +140,91 @@
     });
   }
 
+  const overflowGroups = new Set();
+  const overflowInitialized = new WeakSet();
+
+  function updateOverflowGroup(group) {
+    if (!group.isConnected) {
+      overflowGroups.delete(group);
+      return;
+    }
+
+    const toggle = group.querySelector(':scope > .app-table-more-toggle');
+    const menu = group.querySelector(':scope > .app-table-more-menu');
+    if (menu?.matches(':popover-open')) menu.hidePopover();
+    if (toggle && menu) {
+      [...menu.children].forEach(action => group.insertBefore(action, toggle));
+      toggle.hidden = true;
+    }
+
+    const actions = [...group.children].filter(child =>
+      child.matches('a, button, form') && child !== toggle);
+    if (actions.length < 2) return;
+    const firstTop = actions[0].getBoundingClientRect().top;
+    if (!actions.some(action => action.getBoundingClientRect().top > firstTop + 2)) return;
+
+    let more = toggle;
+    let dropdown = menu;
+    if (!more) {
+      more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'app-table-icon-action app-table-more-toggle';
+      more.textContent = '⋮';
+      more.setAttribute('aria-label', 'More actions');
+      more.setAttribute('title', 'More actions');
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('aria-expanded', 'false');
+      dropdown = document.createElement('div');
+      dropdown.className = 'app-table-more-menu';
+      dropdown.setAttribute('role', 'menu');
+      dropdown.setAttribute('popover', 'auto');
+      dropdown.addEventListener('toggle', () =>
+        more.setAttribute('aria-expanded', String(dropdown.matches(':popover-open'))));
+      more.addEventListener('click', () => {
+        if (dropdown.matches(':popover-open')) {
+          dropdown.hidePopover();
+          return;
+        }
+        dropdown.showPopover();
+        const trigger = more.getBoundingClientRect();
+        const height = dropdown.getBoundingClientRect().height;
+        dropdown.style.left = `${Math.max(8, Math.min(trigger.right - dropdown.offsetWidth, window.innerWidth - dropdown.offsetWidth - 8))}px`;
+        dropdown.style.top = `${trigger.bottom + height + 8 > window.innerHeight ? Math.max(8, trigger.top - height - 4) : trigger.bottom + 4}px`;
+      });
+      dropdown.addEventListener('click', event => {
+        if (event.target.closest('a, button')) dropdown.hidePopover();
+      });
+      group.append(more, dropdown);
+    }
+    more.hidden = false;
+    const visible = [...actions];
+    while (visible.length && more.getBoundingClientRect().top > visible[0].getBoundingClientRect().top + 2) {
+      const action = visible.pop();
+      const control = action.matches('form') ? action.querySelector('button, a') : action;
+      if (control) control.dataset.menuLabel = control.getAttribute('aria-label') || control.getAttribute('title') || control.textContent.trim();
+      dropdown.prepend(action);
+    }
+  }
+
+  function initializeOverflowGroups() {
+    document.querySelectorAll('.users-table-actions, .app-table-action-group, .estimate-row-actions, .invoice-row-actions').forEach(group => {
+      if (group.querySelector(':scope > .app-table-action-group') || overflowInitialized.has(group)) return;
+      overflowInitialized.add(group);
+      overflowGroups.add(group);
+      requestAnimationFrame(() => updateOverflowGroup(group));
+    });
+  }
+
   function enhanceAll() {
     document.querySelectorAll('table').forEach(enhanceTable);
+    initializeOverflowGroups();
   }
+
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => overflowGroups.forEach(updateOverflowGroup));
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', enhanceAll, { once: true });

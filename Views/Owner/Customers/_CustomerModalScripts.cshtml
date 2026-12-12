@@ -1,5 +1,89 @@
 <script>
     (() => {
+        const postalPattern = /^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z] [0-9][ABCEGHJ-NPRSTV-Z][0-9]$/;
+        const provincePrefixes = { AB: 'T', BC: 'V', MB: 'R', NB: 'E', NL: 'A', NT: 'X', NS: 'B', NU: 'X', ON: 'KLMNP', PE: 'C', QC: 'GHJ', SK: 'S', YT: 'Y' };
+        const namePattern = /^[\p{L}\p{M}]+(?:[ '\-][\p{L}\p{M}]+)*$/u;
+        const unitPattern = /^[\p{L}\p{N} -]+$/u;
+        const streetNumberPattern = /^[0-9]+[\p{L}]?(?:\s+[0-9]+\/[0-9]+)?$/u;
+        const streetNamePattern = /^[\p{L}\p{M}\p{N} .'-]+$/u;
+        const cityPattern = /^[\p{L}\p{M} .'-]+$/u;
+        const customTypePattern = /^[\p{L}\p{M} .'-]+$/u;
+        const clean = value => value.trim().replace(/\s+/g, ' ');
+        const fieldKey = field => field.name?.split('.').pop();
+        const formatPhone = value => {
+            let digits = value.replace(/\D/g, '');
+            if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+            return digits.length === 10 ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : value;
+        };
+        const formatPostal = value => {
+            const code = value.replace(/[\s-]/g, '').toUpperCase();
+            return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+        };
+        const updateOtherType = form => {
+            const select = form.querySelector('[data-customer-street-type]');
+            const field = form.querySelector('[data-customer-other-type]');
+            const wrap = form.querySelector('[data-customer-other-type-wrap]');
+            if (!select || !field || !wrap) return;
+            const other = select.value === 'OTHER';
+            wrap.hidden = !other;
+            field.disabled = !other;
+            field.required = other;
+            if (!other) field.value = '';
+        };
+        const updateNotesCount = form => {
+            const notes = form.querySelector('[data-customer-notes]');
+            const count = form.querySelector('[data-customer-notes-count]');
+            if (notes && count) count.textContent = `${notes.value.length} / 1000`;
+        };
+        const validateField = (field, show = true) => {
+            if (!field.name || field.disabled || field.type === 'hidden') return true;
+            const form = field.form;
+            const key = fieldKey(field);
+            const value = clean(field.value);
+            let message = '';
+            field.setCustomValidity('');
+            if (field.required && !value) message = 'This field is required.';
+            else if (value && ['FirstName', 'LastName'].includes(key) && !namePattern.test(value)) message = 'Use letters, spaces, hyphens, or apostrophes.';
+            else if (value && key === 'UnitNumber' && !unitPattern.test(value)) message = 'Use letters, numbers, spaces, or hyphens.';
+            else if (value && key === 'StreetNumber' && !streetNumberPattern.test(value)) message = 'Use 125, 125A, or 125 1/2.';
+            else if (value && key === 'StreetName' && !streetNamePattern.test(value)) message = 'Use letters, numbers, spaces, apostrophes, hyphens, or periods.';
+            else if (value && key === 'City' && !cityPattern.test(value)) message = 'Use letters, spaces, apostrophes, hyphens, or periods.';
+            else if (value && key === 'StreetTypeOther' && !customTypePattern.test(value)) message = 'Use letters, spaces, hyphens, apostrophes, or periods.';
+            else if (value && key === 'Phone' && !/^(?:\+1)?[2-9][0-9]{2}[2-9][0-9]{6}$|^(?:\+1 )?\([2-9][0-9]{2}\) [2-9][0-9]{2}-[0-9]{4}$/.test(value)) message = 'Enter a valid 10-digit Canadian phone number.';
+            else if (value && key === 'Email' && !/^[^\s@@]+@@[^\s@@]+\.[^\s@@]+$/.test(value)) message = 'Enter an email such as john.smith@example.com.';
+            else if (value && key === 'PostalCode') {
+                const postal = formatPostal(value);
+                const province = form.querySelector('[name="Province"], [name="Customer.Province"]')?.value;
+                if (!postalPattern.test(postal)) message = 'Enter a Canadian postal code such as M5V 0M2.';
+                else if (province && !provincePrefixes[province]?.includes(postal[0])) message = 'Postal code prefix does not match the province or territory.';
+            }
+            if (!message && !field.checkValidity()) message = field.validity.tooLong ? `Use no more than ${field.maxLength} characters.` : 'Enter a valid value.';
+            field.setCustomValidity(message);
+            const label = field.closest('label');
+            let error = label?.querySelector('.customer-field-error');
+            if (label && !error && show && message) {
+                error = document.createElement('small');
+                error.className = 'customer-field-error';
+                error.setAttribute('role', 'alert');
+                label.append(error);
+            }
+            if (error) {
+                error.textContent = show ? message : '';
+                error.hidden = !show || !message;
+            }
+            field.classList.toggle('is-invalid', !!message && show);
+            field.setAttribute('aria-invalid', String(!!message && show));
+            return !message;
+        };
+        const validatePanel = panel => {
+            const fields = [...panel.querySelectorAll('input, select, textarea')].filter(field => field.name && !field.disabled && field.type !== 'hidden');
+            const invalid = fields.filter(field => !validateField(field));
+            if (invalid.length) {
+                invalid[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                invalid[0].focus({ preventScroll: true });
+            }
+            return invalid.length === 0;
+        };
         const openModal = (name) => {
             const modal = document.querySelector(`[data-customer-modal-panel="${name}"]`);
             if (!modal) return;
@@ -8,7 +92,7 @@
             modal.setAttribute("aria-hidden", "false");
             document.body.classList.add("customer-modal-open");
 
-            const firstField = modal.querySelector("input, textarea, button");
+            const firstField = modal.querySelector('input:not([type="hidden"]), select, textarea, button');
             firstField?.focus();
         };
 
@@ -22,7 +106,14 @@
                 lastName: button.dataset.lastName,
                 phone: button.dataset.phone,
                 email: button.dataset.email,
-                address: button.dataset.address,
+                unitNumber: button.dataset.unitNumber,
+                streetNumber: button.dataset.streetNumber,
+                streetName: button.dataset.streetName,
+                streetType: button.dataset.streetType,
+                streetDirection: button.dataset.streetDirection,
+                city: button.dataset.city,
+                province: button.dataset.province,
+                postalCode: button.dataset.postalCode,
                 notes: button.dataset.notes
             };
 
@@ -33,6 +124,23 @@
                     if (field.matches("[data-canadian-phone]")) field.dispatchEvent(new Event("change", { bubbles: true }));
                 }
             });
+            const streetType = modal.querySelector('[data-customer-street-type]');
+            const otherType = modal.querySelector('[data-customer-other-type]');
+            if (streetType && button.dataset.streetType && ![...streetType.options].some(option => option.value === button.dataset.streetType)) {
+                streetType.value = 'OTHER';
+                otherType.value = button.dataset.streetType;
+            }
+            updateOtherType(modal.querySelector('form'));
+            if (streetType?.value === 'OTHER') otherType.value = button.dataset.streetType;
+            updateNotesCount(modal.querySelector('form'));
+            modal.querySelectorAll('.is-invalid').forEach(field => { field.classList.remove('is-invalid'); field.setCustomValidity(''); field.removeAttribute('aria-invalid'); });
+            modal.querySelectorAll('.customer-field-error').forEach(error => error.remove());
+            const legacyAddress = modal.querySelector("[data-edit-customer-legacy-address]");
+            if (legacyAddress) {
+                const showLegacy = !button.dataset.streetName && !!button.dataset.address;
+                legacyAddress.hidden = !showLegacy;
+                legacyAddress.textContent = showLegacy ? `Previous address: ${button.dataset.address}. Enter its parts below to update this customer.` : "";
+            }
         };
 
         const closeModal = (modal) => {
@@ -40,8 +148,12 @@
 
             if (modal.matches('[data-customer-modal-panel="add-customer"]')) {
                 modal.querySelector("form")?.reset();
+                updateOtherType(modal.querySelector('form'));
+                updateNotesCount(modal.querySelector('form'));
                 setCustomerStep(modal, "customer");
             }
+            modal.querySelectorAll('.is-invalid').forEach(field => { field.classList.remove('is-invalid'); field.setCustomValidity(''); field.removeAttribute('aria-invalid'); });
+            modal.querySelectorAll('.customer-field-error').forEach(error => error.remove());
 
             modal.classList.remove("is-open");
             modal.setAttribute("aria-hidden", "true");
@@ -68,12 +180,7 @@
             const nextButton = event.target.closest("[data-customer-next-step]");
             if (nextButton) {
                 const panel = nextButton.closest('[data-intake-step="customer"]');
-                const fields = [...panel.querySelectorAll("input")];
-                const invalid = fields.find(field => !field.checkValidity());
-                if (invalid) {
-                    invalid.reportValidity();
-                    return;
-                }
+                if (!validatePanel(panel)) return;
                 setCustomerStep(nextButton.closest(".customer-modal"), "vehicle");
                 nextButton.closest(".customer-modal").querySelector('[data-intake-step="vehicle"] input')?.focus();
                 return;
@@ -106,6 +213,52 @@
             if (event.key !== "Escape") return;
             closeModal(document.querySelector(".customer-modal.is-open"));
         });
+
+        document.querySelectorAll('[data-customer-validated]').forEach(form => { updateOtherType(form); updateNotesCount(form); });
+        document.addEventListener('input', event => {
+            const field = event.target.closest('[data-customer-validated] input, [data-customer-validated] textarea');
+            if (!field) return;
+            if (fieldKey(field) === 'PostalCode') field.value = formatPostal(field.value);
+            if (fieldKey(field) === 'Phone') {
+                const formatted = formatPhone(field.value);
+                if (formatted !== field.value) field.value = formatted;
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            updateNotesCount(field.form);
+            if (field.classList.contains('is-invalid')) validateField(field);
+        });
+        document.addEventListener('change', event => {
+            const field = event.target.closest('[data-customer-validated] select');
+            if (!field) return;
+            if (field.matches('[data-customer-street-type]')) updateOtherType(field.form);
+            validateField(field);
+            if (fieldKey(field) === 'Province') {
+                const postal = field.form.querySelector('[name="PostalCode"], [name="Customer.PostalCode"]');
+                if (postal?.value) validateField(postal);
+            }
+        });
+        document.addEventListener('focusout', event => {
+            const field = event.target.closest('[data-customer-validated] input, [data-customer-validated] textarea, [data-customer-validated] select');
+            if (!field || field.type === 'hidden') return;
+            if (fieldKey(field) === 'PostalCode') field.value = formatPostal(field.value);
+            else if (fieldKey(field) === 'Phone') field.value = formatPhone(field.value);
+            else if (field.tagName === 'TEXTAREA') field.value = field.value.trim();
+            else if (field.type !== 'select-one') field.value = clean(field.value);
+            updateNotesCount(field.form);
+            validateField(field);
+        }, true);
+        document.addEventListener('submit', event => {
+            const form = event.target.closest('[data-customer-validated]');
+            if (!form) return;
+            const modal = form.closest('.customer-modal');
+            const customerPanel = modal.querySelector('[data-intake-step="customer"]');
+            if (customerPanel) {
+                setCustomerStep(modal, 'customer');
+                if (!validatePanel(customerPanel)) { event.preventDefault(); return; }
+                setCustomerStep(modal, 'vehicle');
+                if (!validatePanel(modal.querySelector('[data-intake-step="vehicle"]'))) event.preventDefault();
+            } else if (!validatePanel(form)) event.preventDefault();
+        }, true);
 
     })();
 </script>

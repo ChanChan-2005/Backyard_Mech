@@ -2,7 +2,7 @@
 @using System.Text.Json
 @{
     Layout = "_AppLayout";
-    ViewData["Title"] = ViewData["PageTitle"] = "Appointments and Check-in";
+    ViewData["Title"] = ViewData["PageTitle"] = "Appointments and Check-In";
     ViewData["ActiveNav"] = "Appointments and Check-In";
     var upcomingFocus = ViewData["UpcomingNotificationFocus"] is true;
     var notificationNow = DateTime.UtcNow;
@@ -48,14 +48,14 @@
     </tbody></table></div></section>
 </section>
 @if(Model.CanCreate){
-    @await Html.PartialAsync("_IntakeAppointmentModal", new IntakeEditor(Model, new AppointmentFormModel { ScheduledDate=Model.Today, StartTime=TimeSpan.FromHours(9), EndTime=TimeSpan.FromHours(10) }, "appointment-new", "New Appointment"))
+    @await Html.PartialAsync("_IntakeAppointmentModal", new IntakeEditor(Model, new AppointmentFormModel(), "appointment-new", "New Appointment"))
     @await Html.PartialAsync("_IntakeAppointmentModal", new IntakeEditor(Model, new AppointmentFormModel { IsWalkIn=true }, "walkin-new", "Check In"))
 }
 @foreach(var item in Model.Rows){var a = item.Row;
 <dialog id="visit-@a.AppointmentId" class="master-dialog app-modal" aria-labelledby="visit-title-@a.AppointmentId" role="dialog" aria-modal="true">
     <header class="master-toolbar"><h2 id="visit-title-@a.AppointmentId">Appointment: @a.CustomerName</h2><button type="button" data-intake-close aria-label="Close">&#215;</button></header>
     <dl class="intake-detail"><dt>Vehicle</dt><dd>@item.Vehicle</dd><dt>Schedule</dt><dd>@a.ScheduledStart?.ToString("MMM dd, yyyy HH:mm") - @a.ScheduledEnd?.ToString("HH:mm")</dd><dt>Requested services</dt><dd>@item.Services</dd><dt>Status</dt><dd>@a.AppointmentStatus</dd><dt>Customer concerns</dt><dd>@a.Notes</dd>
-    @if(a.CheckedInUtc.HasValue){<dt>Checked in (UTC)</dt><dd>@a.CheckedInUtc?.ToString("yyyy-MM-dd HH:mm") by @a.CheckedInByName</dd>}
+    @if(a.CheckedInUtc.HasValue){<dt>Checked in (local time)</dt><dd>@(GarageClock.Local(a.CheckedInUtc, GarageConfiguration)?.ToString("MMM d, yyyy h:mm tt")) by @a.CheckedInByName</dd>}
     </dl><div class="master-actions">
     @if(item.CanChange && Model.CanEdit){<button type="button" data-intake-open="appointment-edit-@a.AppointmentId">Edit Appointment</button>
         @if(a.ScheduledStart?.Date == Model.Today){<button type="button" class="master-primary" data-intake-open="checkin-@a.AppointmentId">Check In</button>}
@@ -70,7 +70,7 @@
             if (root.TryGetProperty("Findings", out var findingsValue)) findings = findingsValue.GetString();
             if (root.TryGetProperty("RecommendedWork", out var recommendedValue)) recommended = recommendedValue.GetString();
         } catch (JsonException) { }
-        <li><strong>@inspection.CompletedUtc?.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</strong> by @inspection.MechanicName<br />@findings @if(!string.IsNullOrWhiteSpace(recommended)){<span> Recommended work: @recommended</span>}</li>
+        <li><strong>@(GarageClock.Local(inspection.CompletedUtc, GarageConfiguration)?.ToString("MMM d, yyyy h:mm tt")) local time</strong> by @inspection.MechanicName<br />@findings @if(!string.IsNullOrWhiteSpace(recommended)){<span> Recommended work: @recommended</span>}</li>
     }}</ul> @foreach(var media in item.Media){<a href="/Owner/InspectionPhoto/@media.InspectionMediaId" target="_blank" rel="noopener">View inspection photo</a>} }
 </dialog>
 @if(item.CanChange && Model.CanEdit){
