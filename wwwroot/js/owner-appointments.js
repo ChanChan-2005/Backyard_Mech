@@ -85,6 +85,7 @@
         odometer?.addEventListener('input', filter);
         const mechanicSelect = form.querySelector('[data-mechanic-select]');
         const mechanicNotice = form.querySelector('[data-mechanic-availability]');
+        const isWalkIn = form.elements.IsWalkIn?.value === 'true';
         const scheduledDate = form.elements.ScheduledDate;
         const startTime = form.elements.StartTime;
         const endTime = form.elements.EndTime;
@@ -108,13 +109,13 @@
         const updateMechanicAvailability = async () => {
             if (!mechanicSelect) return;
             availabilityReady = false;
-            if (!scheduledDate?.value || !startTime?.value || !endTime?.value) {
+            const requestId = ++availabilityRequest;
+            if (!isWalkIn && (!scheduledDate?.value || !startTime?.value || !endTime?.value)) {
                 showCheckingState('Enter the appointment date and time to see available mechanics.');
                 return;
             }
-            const requestId = ++availabilityRequest;
             showCheckingState('Checking mechanic availability...');
-            const query = new URLSearchParams({ scheduledDate: scheduledDate.value, startTime: startTime.value, endTime: endTime.value });
+            const query = new URLSearchParams(isWalkIn ? { isWalkIn: 'true' } : { scheduledDate: scheduledDate.value, startTime: startTime.value, endTime: endTime.value });
             if (form.elements.AppointmentId?.value) query.set('appointmentId', form.elements.AppointmentId.value);
             try {
                 const response = await fetch(`/Owner/AppointmentMechanicAvailability?${query}`, { headers: { 'Accept': 'application/json' } });
@@ -145,7 +146,7 @@
                 }
             } catch {
                 if (requestId !== availabilityRequest) return;
-                showCheckingState('Could not check mechanic availability. Refresh the page or adjust the schedule.');
+                showCheckingState('Could not check mechanic availability. Reopen the form to try again.');
             }
         };
         [scheduledDate, startTime, endTime].forEach(input => input?.addEventListener('change', updateMechanicAvailability));
@@ -161,7 +162,6 @@
                 }
                 return;
             }
-            const isWalkIn = form.elements.IsWalkIn?.value === 'true';
             if (!isWalkIn && !form.querySelector('input[name="ServiceIds"]:checked')) {
                 event.preventDefault(); form.querySelectorAll('button').forEach(button => { button.disabled = false; });
                 const first = form.querySelector('input[name="ServiceIds"]');

@@ -230,13 +230,13 @@ public partial class OwnerController
     }
 
     [HttpGet]
-    public async Task<IActionResult> AppointmentMechanicAvailability(DateTime scheduledDate, TimeSpan startTime, TimeSpan endTime, int? appointmentId = null)
+    public async Task<IActionResult> AppointmentMechanicAvailability(DateTime scheduledDate, TimeSpan startTime, TimeSpan endTime, int? appointmentId = null, bool isWalkIn = false)
     {
-        if (scheduledDate == default || startTime < TimeSpan.Zero || startTime >= TimeSpan.FromDays(1) || endTime < TimeSpan.Zero || endTime >= TimeSpan.FromDays(1))
+        if (!isWalkIn && (scheduledDate == default || startTime < TimeSpan.Zero || startTime >= TimeSpan.FromDays(1) || endTime < TimeSpan.Zero || endTime >= TimeSpan.FromDays(1)))
             return Json(new { unavailable = Array.Empty<object>() });
 
-        var start = scheduledDate.Date.Add(startTime);
-        var end = scheduledDate.Date.Add(endTime);
+        var start = isWalkIn ? GarageNow() : scheduledDate.Date.Add(startTime);
+        var end = isWalkIn ? start.AddHours(1) : scheduledDate.Date.Add(endTime);
         var unavailable = new List<object>();
         foreach (var employee in await ActiveMechanicsAsync())
         {
