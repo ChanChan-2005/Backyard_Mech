@@ -1,6 +1,5 @@
 @model RepairOperationsViewModel
 @inject Backyard_Mech.Services.PermissionService Permissions
-<style>[data-stock-supplier-wrap][hidden]{display:none!important}</style>
 @{
     Layout = "_AppLayout"; ViewData["Title"] = ViewData["PageTitle"] = "Parts Transactions"; ViewData["ActiveNav"] = "Parts Management";
     var grants = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
@@ -53,15 +52,22 @@
 <script>
 document.querySelectorAll('dialog[id^="stock-"] form').forEach(form => {
     const movement = form.querySelector('[data-stock-movement]');
-    const wrap = form.querySelector('[data-stock-supplier-wrap]');
-    const supplier = form.querySelector('[data-stock-supplier]');
-    if (!movement || !wrap || !supplier) return;
+    const part = form.elements.PartId;
+    const supplier = form.elements.SupplierId;
+    const order = form.elements.WorkOrderId;
     const sync = () => {
+        const hasPart = Boolean(part.value);
         const received = movement.value === 'Received';
-        wrap.hidden = !received;
-        supplier.required = received;
-        supplier.disabled = !received;
+        const needsOrder = !received && !movement.value.startsWith('Adjustment');
+        movement.disabled = !hasPart;
+        supplier.disabled = !hasPart || !received;
+        supplier.required = !supplier.disabled;
+        order.disabled = !hasPart || !needsOrder;
+        order.required = !order.disabled;
+        if (supplier.disabled) supplier.value = '';
+        if (!needsOrder) order.value = '';
     };
+    part.addEventListener('change', sync);
     movement.addEventListener('change', sync);
     sync();
 });

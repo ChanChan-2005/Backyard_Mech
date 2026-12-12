@@ -224,9 +224,8 @@ body.app-shell-body .app-modal[role="dialog"][aria-modal="true"] :is(.staff-perm
   height: 32px;
   padding: 0;
 }
-body.app-shell-body .app-modal[role="dialog"][aria-modal="true"] :is(input, select, textarea):disabled,
-body.app-shell-body .app-modal[role="dialog"][aria-modal="true"] fieldset:disabled :is(input, select, textarea) {
-  background-color: #f1f5f9;
+body.app-shell-body form :is(input, select, textarea):disabled {
+  background-color: #e5e7eb !important;
   color: #64748b;
   cursor: not-allowed;
 }
