@@ -115,7 +115,6 @@
       const cells = actionIndex >= 0 ? [row.cells[actionIndex]].filter(Boolean) : [...row.cells];
       cells.forEach(cell => {
         const actionControls = [...cell.querySelectorAll('a, button')].filter(control => {
-          if (control.hasAttribute('data-table-action-text')) return false;
           if (control.matches('[data-schedule-cell]')) return false;
           if (control.closest('table') !== table) return false;
           if (actionIndex >= 0) return true;
@@ -170,7 +169,7 @@
       more = document.createElement('button');
       more.type = 'button';
       more.className = 'app-table-icon-action app-table-more-toggle';
-      more.textContent = '⋮';
+      more.textContent = '\u2026';
       more.setAttribute('aria-label', 'More actions');
       more.setAttribute('title', 'More actions');
       more.setAttribute('aria-haspopup', 'menu');
@@ -207,11 +206,22 @@
     }
   }
 
+  // Pagination and sidebar changes can resize a row without resizing the window.
+  const registryWidths = new WeakMap();
+  const registryObserver = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      if (registryWidths.get(target) === contentRect.width) continue;
+      registryWidths.set(target, contentRect.width);
+      if (contentRect.width > 0) updateOverflowGroup(target);
+    }
+  });
+
   function initializeOverflowGroups() {
     document.querySelectorAll('.users-table-actions, .app-table-action-group, .estimate-row-actions, .invoice-row-actions').forEach(group => {
       if (group.querySelector(':scope > .app-table-action-group') || overflowInitialized.has(group)) return;
       overflowInitialized.add(group);
       overflowGroups.add(group);
+      if (group.matches(".parts-actions-group")) registryObserver.observe(group);
       requestAnimationFrame(() => updateOverflowGroup(group));
     });
   }

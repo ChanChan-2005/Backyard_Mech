@@ -236,7 +236,7 @@
                             <td data-label="Reorder threshold">@part.Threshold</td>
                             <td data-label="Status"><span class="parts-pill @part.Tone">@part.Status</span></td>
                             <td data-label="Actions" class="parts-row-actions">
-                                <div class="parts-actions-group">
+                                <div class="parts-actions-group app-table-action-group">
                                 @if (canEditInventory)
                                 {
                                     <button class="parts-small-button" type="button"
@@ -254,7 +254,7 @@
                                 }
                                 @if (canManageStockTransactions && part.Status != "Discontinued")
                                 {
-                                    <a class="parts-small-button parts-add-stock-action" data-table-action-text asp-controller="Owner" asp-action="SparesAllocation" asp-route-partId="@part.PartId" asp-route-receive="1">Add Stock</a>
+                                    <a class="parts-small-button" asp-controller="Owner" asp-action="SparesAllocation" asp-route-partId="@part.PartId" asp-route-receive="1">Add Stock</a>
                                 }
                                 <a class="parts-small-button" href="/Owner/PartAuditLog/@skuSlug">Log</a>
                                 @if (canDeleteInventory)

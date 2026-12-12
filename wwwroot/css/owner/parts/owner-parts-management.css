@@ -439,12 +439,10 @@ body.app-shell-body .dashboard-content #parts-inventory-table th {
   padding-inline: 5px;
 }
 
-.parts-row-actions .parts-add-stock-action {
-  padding-inline: 9px;
-  white-space: nowrap;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border-color: #bfdbfe;
+.parts-actions-group.app-table-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
 }
 
 .parts-row-actions form {
