@@ -76,14 +76,17 @@
         totalCents = subtotal + taxAmount;
         const tenderCents = cents(tender.value) || 0n;
         const cash = method.value === 'Cash';
+        const stripe = method.value === 'Stripe';
         root.querySelector('[data-pos-tender-wrap]').hidden = !cash;
-        root.querySelector('[data-pos-reference-wrap]').hidden = cash;
-        tender.required = cash; reference.required = !cash;
+        root.querySelector('[data-pos-reference-wrap]').hidden = cash || stripe;
+        tender.required = cash; reference.required = !cash && !stripe;
         root.querySelector('[data-pos-subtotal]').textContent = money(subtotal);
         root.querySelector('[data-pos-tax-total]').textContent = money(taxAmount);
         root.querySelector('[data-pos-total]').textContent = money(totalCents);
         root.querySelector('[data-pos-change]').textContent = money(cash && tenderCents > totalCents ? tenderCents - totalCents : 0n);
-        root.querySelector('[data-pos-submit]').disabled = !cart.size || totalCents > maxMoneyCents || (cash && tenderCents < totalCents);
+        root.querySelector('[data-pos-submit]').disabled = !cart.size || totalCents > (stripe ? 99999999n : maxMoneyCents) ||
+            (stripe && totalCents < 50n) || (cash && tenderCents < totalCents);
+        root.querySelector('[data-pos-submit]').innerHTML = stripe ? 'Continue to Stripe <span aria-hidden="true">&rarr;</span>' : 'Complete sale <span aria-hidden="true">&rarr;</span>';
     };
     const addPart = card => {
         const id = Number(card.dataset.id);
@@ -111,9 +114,15 @@
         });
         root.querySelector('[data-pos-no-results]').hidden = matches > 0 || !query;
     });
-    tax.addEventListener('change', render); method.addEventListener('change', render); tender.addEventListener('input', render);
+    tax.addEventListener('change', render); method.addEventListener('change', () => {
+        if (method.value !== 'Cash') tender.value = '0.00';
+        if (method.value === 'Stripe') reference.value = '';
+        render();
+    }); tender.addEventListener('input', render);
     form.addEventListener('submit', event => {
-        if (!cart.size || totalCents > maxMoneyCents || (method.value === 'Cash' && (cents(tender.value) || 0n) < totalCents)) event.preventDefault();
+        if (!cart.size || totalCents > (method.value === 'Stripe' ? 99999999n : maxMoneyCents) ||
+            (method.value === 'Stripe' && totalCents < 50n) ||
+            (method.value === 'Cash' && (cents(tender.value) || 0n) < totalCents)) event.preventDefault();
         else root.querySelector('[data-pos-submit]').disabled = true;
     });
     render();

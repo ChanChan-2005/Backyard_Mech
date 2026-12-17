@@ -642,6 +642,7 @@ namespace Backyard_Mech.Models
         public string Status { get; set; } = "Pending";
         public DateTime CreatedUtc { get; set; }
         public DateTime? ExpiresUtc { get; set; }
+        public bool IsPos { get; set; }
     }
 
     public class InvoiceNumberCounter

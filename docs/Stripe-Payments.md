@@ -2,6 +2,8 @@
 
 The invoice details page offers **Pay with Stripe** for unpaid CAD balances of at least CA$0.50. The app creates a hosted, card-only Stripe Checkout session for the current balance. A signed webhook records the payment and marks the invoice paid. The browser return does not record a payment.
 
+Parts POS also has a **Stripe** payment method. Selecting it and completing the sale opens hosted Checkout. POS stock is held while that Checkout session is open (about 35 minutes). The sale and receipt become paid only after the signed completion webhook arrives. If Checkout expires, the hold is released and its unpaid POS invoice is voided. A canceled browser return leaves the hold in place until the session expires.
+
 ## Configure
 
 Set these as environment variables or .NET user secrets. Keep live and test credentials separate.

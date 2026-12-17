@@ -11,14 +11,10 @@ public partial class OwnerController
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> StartStripeCheckout(int invoiceId, [FromServices] IConfiguration configuration)
     {
-        var secret = configuration["Stripe:SecretKey"];
-        var publicUrl = configuration["Stripe:PublicBaseUrl"];
-        if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(configuration["Stripe:WebhookSecret"]) ||
-            !Uri.TryCreate(publicUrl, UriKind.Absolute, out var publicUri) ||
-            (publicUri.Scheme != Uri.UriSchemeHttps && !(publicUri.Scheme == Uri.UriSchemeHttp && publicUri.IsLoopback)) ||
-            publicUri.AbsolutePath != "/" || publicUri.Query.Length > 0 || publicUri.Fragment.Length > 0)
+        var configurationError = StripeConfigurationError(configuration, out var secret, out var publicUri);
+        if (configurationError is not null)
         {
-            TempData["OwnerMessage"] = "Stripe needs a secret key, webhook secret, and public base URL.";
+            TempData["OwnerMessage"] = configurationError;
             TempData["OwnerMessageTone"] = "error";
             return RedirectToAction(nameof(InvoiceDetails), new { id = invoiceId });
         }
@@ -80,6 +76,20 @@ public partial class OwnerController
             TempData["OwnerMessageTone"] = "error";
             return RedirectToAction(nameof(InvoiceDetails), new { id = invoiceId });
         }
+    }
+
+    private static string? StripeConfigurationError(IConfiguration configuration, out string secret, out Uri? publicUri)
+    {
+        secret = configuration["Stripe:SecretKey"] ?? "";
+        publicUri = null;
+        if (string.IsNullOrWhiteSpace(secret)) return "Stripe secret key is missing on this server (Stripe__SecretKey).";
+        if (string.IsNullOrWhiteSpace(configuration["Stripe:WebhookSecret"]))
+            return "Stripe webhook secret is missing on this server (Stripe__WebhookSecret).";
+        if (!Uri.TryCreate(configuration["Stripe:PublicBaseUrl"], UriKind.Absolute, out publicUri) ||
+            (publicUri.Scheme != Uri.UriSchemeHttps && !(publicUri.Scheme == Uri.UriSchemeHttp && publicUri.IsLoopback)) ||
+            publicUri.AbsolutePath != "/" || publicUri.Query.Length > 0 || publicUri.Fragment.Length > 0)
+            return "Stripe public base URL must be your website's HTTPS origin (Stripe__PublicBaseUrl).";
+        return null;
     }
 
     [HttpGet]

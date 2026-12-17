@@ -20,11 +20,15 @@ namespace Backyard_Mech.Data
                         AmountCents bigint NOT NULL,
                         Status nvarchar(20) NOT NULL,
                         CreatedUtc datetime2 NOT NULL,
-                        ExpiresUtc datetime2 NULL
+                        ExpiresUtc datetime2 NULL,
+                        IsPos bit NOT NULL CONSTRAINT DF_StripeCheckoutAttempt_IsPos DEFAULT (0)
                     );
                     CREATE UNIQUE INDEX UX_StripeCheckoutAttempt_SessionId ON dbo.StripeCheckoutAttempt(SessionId) WHERE SessionId IS NOT NULL;
                     CREATE UNIQUE INDEX UX_StripeCheckoutAttempt_PendingInvoice ON dbo.StripeCheckoutAttempt(InvoiceId) WHERE Status = N'Pending';
                 END;
+                IF OBJECT_ID(N'dbo.StripeCheckoutAttempt', N'U') IS NOT NULL
+                    AND COL_LENGTH(N'dbo.StripeCheckoutAttempt', N'IsPos') IS NULL
+                    ALTER TABLE dbo.StripeCheckoutAttempt ADD IsPos bit NOT NULL CONSTRAINT DF_StripeCheckoutAttempt_IsPos DEFAULT (0) WITH VALUES;
                 """);
             await dbContext.Database.ExecuteSqlRawAsync("""
                 IF COL_LENGTH(N'dbo.Payment', N'AmountTendered') IS NULL ALTER TABLE dbo.Payment ADD AmountTendered decimal(18,2) NULL;

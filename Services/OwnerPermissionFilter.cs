@@ -53,7 +53,7 @@ namespace Backyard_Mech.Services
         private static readonly HashSet<string> ModulePages = new(StringComparer.OrdinalIgnoreCase)
         {
             "Dashboard", "ServiceQueue", "CustomerVehicle", "VehicleHistory", "Appointments", "AppointmentMechanicAvailability", "WorkOrderEvidencePhoto",
-            "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "Suppliers",
+            "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "StripePosReturn", "Suppliers",
             "ServiceCatalog", "LabourTimeTracking", "QualityControl", "ToolTracking", "InvoiceRegistry", "InvoicePaymentReceipt",
             "ArchiveRecords", "RecordsDisposition", "Reports", "Employees", "StaffAccounts", "Settings", "StartStripeCheckout", "StripeCheckoutReturn",
             "SupplierPostalCodeSuggestions"
@@ -183,7 +183,7 @@ namespace Backyard_Mech.Services
                 "ArchiveBay" or "DeleteBay" => ("Bays", "Delete"),
 
                 "PartsManagement" or "PartDetails" or "PartAuditLog" or "SparesAllocation" => ("Inventory", "View"),
-                "PartsPos" or "PartsPosReceipt" => ("Inventory", "View"),
+                "PartsPos" or "PartsPosReceipt" or "StripePosReturn" => ("Inventory", "View"),
                 "CheckoutParts" => ("Inventory", "Create"),
                 "PartEntry" or "AddPart" or "AddProductListing" => ("Inventory", "Create"),
                 "EditPart" or "EditProductListing" => ("Inventory", "Edit"),

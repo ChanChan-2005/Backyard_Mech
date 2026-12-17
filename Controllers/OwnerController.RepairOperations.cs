@@ -259,7 +259,7 @@ public partial class OwnerController
     public Task<IActionResult> ReverseStockMovement(WorkflowReasonForm form) => SaveWorkflow(async () =>
     {
         var movement = await _dbContext.PartTransactions.FindAsync(form.Id);
-        Require(movement is not null && movement.TransactionType is not ("Voided" or "Sold"), "POS sales can only be reversed by voiding their invoice.");
+        Require(movement is not null && movement.TransactionType is not ("Voided" or "Sold" or "POS Hold" or "POS Hold Released"), "POS sales and Stripe stock holds are managed through their checkout or invoice.");
         if (movement!.WorkOrderId.HasValue) await EditableOrder(movement.WorkOrderId.Value);
         var part = await _dbContext.Parts.FindAsync(movement.PartId);
         Require(part is not null, "Part not found.");

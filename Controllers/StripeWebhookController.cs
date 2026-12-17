@@ -1,5 +1,6 @@
 using Backyard_Mech.Data;
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
@@ -54,6 +55,11 @@ public sealed class StripeWebhookController : ControllerBase
         if (attempt.Status != "Pending") return Ok();
         if (stripeEvent.Type == "checkout.session.expired")
         {
+            if (attempt.IsPos)
+            {
+                var posInvoice = await _db.Invoices.SingleAsync(x => x.InvoiceId == attempt.InvoiceId);
+                await StripePosInventory.FinishAsync(_db, posInvoice, paid: false);
+            }
             attempt.Status = "Expired";
         }
         else
@@ -67,6 +73,13 @@ public sealed class StripeWebhookController : ControllerBase
                 _logger.LogError("Stripe payment for invoice {InvoiceId} needs manual reconciliation. Session {SessionId}.", attempt.InvoiceId, session.Id);
                 return StatusCode(500);
             }
+            PartTransaction? posHold = null;
+            if (attempt.IsPos)
+            {
+                posHold = await _db.PartTransactions.AsNoTracking().FirstOrDefaultAsync(x =>
+                    x.TransactionType == "POS Hold" && x.Notes == StripePosInventory.HoldNote(invoice.InvoiceId));
+                await StripePosInventory.FinishAsync(_db, invoice, paid: true);
+            }
             var payment = new Payment
             {
                 InvoiceId = invoice.InvoiceId,
@@ -76,8 +89,9 @@ public sealed class StripeWebhookController : ControllerBase
                 PaymentMethod = "Stripe",
                 ReferenceNumber = session.PaymentIntentId ?? session.Id,
                 PaidUtc = DateTime.UtcNow,
-                ReceivedByName = "Stripe Checkout",
-                Notes = "Stripe Checkout card payment"
+                ReceivedByUserId = posHold?.PerformedByUserId,
+                ReceivedByName = posHold?.PerformedByName ?? "Stripe Checkout",
+                Notes = attempt.IsPos ? "Parts POS Stripe Checkout card payment" : "Stripe Checkout card payment"
             };
             _db.Payments.Add(payment);
             await _db.SaveChangesAsync();
