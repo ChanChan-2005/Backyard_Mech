@@ -11,6 +11,22 @@ namespace Backyard_Mech.Data
             await dbContext.Database.EnsureCreatedAsync();
             await EnsureBusinessSchemaAsync(dbContext);
             await dbContext.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.StripeCheckoutAttempt', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.StripeCheckoutAttempt (
+                        StripeCheckoutAttemptId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                        InvoiceId int NOT NULL,
+                        SessionId nvarchar(255) NULL,
+                        AmountCents bigint NOT NULL,
+                        Status nvarchar(20) NOT NULL,
+                        CreatedUtc datetime2 NOT NULL,
+                        ExpiresUtc datetime2 NULL
+                    );
+                    CREATE UNIQUE INDEX UX_StripeCheckoutAttempt_SessionId ON dbo.StripeCheckoutAttempt(SessionId) WHERE SessionId IS NOT NULL;
+                    CREATE UNIQUE INDEX UX_StripeCheckoutAttempt_PendingInvoice ON dbo.StripeCheckoutAttempt(InvoiceId) WHERE Status = N'Pending';
+                END;
+                """);
+            await dbContext.Database.ExecuteSqlRawAsync("""
                 IF COL_LENGTH(N'dbo.Payment', N'AmountTendered') IS NULL ALTER TABLE dbo.Payment ADD AmountTendered decimal(18,2) NULL;
                 IF COL_LENGTH(N'dbo.Payment', N'ChangeGiven') IS NULL ALTER TABLE dbo.Payment ADD ChangeGiven decimal(18,2) NULL;
                 IF COL_LENGTH(N'dbo.Payment', N'ReceiptNumber') IS NULL ALTER TABLE dbo.Payment ADD ReceiptNumber nvarchar(160) NULL;

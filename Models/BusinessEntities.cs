@@ -633,6 +633,17 @@ namespace Backyard_Mech.Models
         public string? Notes { get; set; }
     }
 
+    public class StripeCheckoutAttempt
+    {
+        public int StripeCheckoutAttemptId { get; set; }
+        public int InvoiceId { get; set; }
+        public string? SessionId { get; set; }
+        public long AmountCents { get; set; }
+        public string Status { get; set; } = "Pending";
+        public DateTime CreatedUtc { get; set; }
+        public DateTime? ExpiresUtc { get; set; }
+    }
+
     public class InvoiceNumberCounter
     {
         public int InvoiceNumberCounterId { get; set; }

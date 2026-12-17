@@ -5,7 +5,7 @@
     var grants = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
     bool Can(string action) => grants.Contains("*") || grants.Contains(Backyard_Mech.Services.PermissionService.BuildPermissionCode("Invoices", action));
     var open = Model.Invoice.InvoiceStatus != "Voided";
-    var paymentsEditable = open && !Model.PaymentsLocked;
+    var paymentsEditable = open && !Model.PaymentsLocked && !Model.StripeCheckoutPending;
     var isPartsPos = Model.Invoice.WorkOrderId is null && Model.Lines.Any(line => line.SourceType == "POS Part");
 }
 <div class="repair-page" data-auto-dialog="@Model.OpenModal">
@@ -13,8 +13,9 @@
     <button type="button" data-print-invoice>Print</button>
     @if(Model.Payments.Any(payment => payment.Amount > 0)) { <a class="repair-button" asp-action="InvoicePaymentReceipt" asp-route-id="@Model.Payments.Where(payment => payment.Amount > 0).OrderByDescending(payment => payment.PaidUtc).First().PaymentId">View E-Receipt</a> }
     @if(paymentsEditable && Can("Create") && Model.Balance > 0) { <button type="button" class="primary" data-dialog-open="payment-new">Record Payment</button> }
-    @if(open && Can("Edit")) { <a class="repair-button" asp-action="ApplyInvoiceAdjustment" asp-route-id="@Model.Invoice.InvoiceNumber">Adjust Invoice</a> }
-    @if(open && Can("Delete")) { <button type="button" data-dialog-open="void-invoice">Void Invoice</button> }
+    @if(paymentsEditable && Can("Create") && Model.Balance >= 0.50m) { <form method="post" asp-action="StartStripeCheckout" asp-route-invoiceId="@Model.Invoice.InvoiceId">@Html.AntiForgeryToken()<button type="submit" class="primary">Pay with Stripe</button></form> }
+    @if(open && !Model.StripeCheckoutPending && Can("Edit")) { <a class="repair-button" asp-action="ApplyInvoiceAdjustment" asp-route-id="@Model.Invoice.InvoiceNumber">Adjust Invoice</a> }
+    @if(open && !Model.StripeCheckoutPending && Can("Delete")) { <button type="button" data-dialog-open="void-invoice">Void Invoice</button> }
 </div></nav>
 <section class="repair-section"><header><div><h2>@Model.Invoice.InvoiceNumber</h2><p>@Model.Invoice.CustomerFirstName @Model.Invoice.CustomerMiddleName @Model.Invoice.CustomerLastName</p></div><div><span class="repair-status">@Model.Invoice.InvoiceStatus</span><p>Issued: @(GarageClock.Local(Model.Invoice.IssuedUtc, GarageConfiguration).ToString("MMM d, yyyy")) local time | @(isPartsPos ? "Parts POS" : $"WO-{Model.Invoice.WorkOrderId}")</p></div></header>
 <div class="repair-table-wrap"><table><thead><tr><th>Description</th><th>Type</th><th>Qty / hours</th><th>Price / rate</th><th>Total</th></tr></thead><tbody>
@@ -23,17 +24,17 @@
 <p>Subtotal: @CurrencyDisplay.Cad(Model.Invoice.Subtotal) | Tax: @CurrencyDisplay.Cad(Model.Invoice.TaxAmount)</p><p>Adjusted total: @CurrencyDisplay.Cad(Model.Invoice.Total) | Paid: @CurrencyDisplay.Cad(Model.Payments.Sum(x => x.Amount ?? 0))</p>
 <p class="repair-total">@(open ? "Balance due" : "Voided balance"): @CurrencyDisplay.Cad(open ? Model.Balance : 0m)</p></section>
 @if(Model.AdjustmentForm is not null && open && Can("Edit")) { @await Html.PartialAsync("_AdjustmentEditor", Model.AdjustmentForm) }
-<section class="repair-section"><h2>Payments</h2>@if(Model.PaymentsLocked) { <p class="repair-muted">Payments are locked because the vehicle has been released to the customer.</p> }<div class="repair-table-wrap"><table><thead><tr><th>Date</th><th>Method</th><th>Receipt</th><th>Reference</th><th>Applied</th><th>Cash received</th><th>Change</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead><tbody>
+<section class="repair-section"><h2>Payments</h2>@if(Model.PaymentsLocked) { <p class="repair-muted">Payments are locked because the vehicle has been released to the customer.</p> }@if(Model.StripeCheckoutPending) { <p class="repair-muted">Stripe checkout is pending. Payments and adjustments will be available after Stripe confirms or expires it.</p> }<div class="repair-table-wrap"><table><thead><tr><th>Date</th><th>Method</th><th>Receipt</th><th>Reference</th><th>Applied</th><th>Cash received</th><th>Change</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead><tbody>
 @foreach(var row in Model.Payments) { <tr><td>@row.PaidUtc?.ToString("d")</td><td>@row.PaymentMethod</td><td>@if(row.Amount > 0) { <a asp-action="InvoicePaymentReceipt" asp-route-id="@row.PaymentId">@row.ReceiptNumber</a> }</td><td>@row.ReferenceNumber</td><td>@CurrencyDisplay.Cad(row.Amount)</td><td>@(row.PaymentMethod == "Cash" && row.AmountTendered.HasValue ? CurrencyDisplay.Cad(row.AmountTendered) : "-")</td><td>@(row.PaymentMethod == "Cash" && row.ChangeGiven.HasValue ? CurrencyDisplay.Cad(row.ChangeGiven) : "-")</td><td><span class="repair-status">@(row.Amount > 0 ? "Recorded" : "Voided")</span></td><td>@row.Notes</td><td><div class="repair-actions">
-@if(paymentsEditable && row.Amount > 0 && Can("Edit")) { <button type="button" data-dialog-open="payment-@row.PaymentId">Edit</button> }
-@if(paymentsEditable && row.Amount > 0 && Can("Delete")) { <button type="button" data-dialog-open="void-payment-@row.PaymentId">Void</button> }
+@if(paymentsEditable && row.Amount > 0 && row.PaymentMethod != "Stripe" && Can("Edit")) { <button type="button" data-dialog-open="payment-@row.PaymentId">Edit</button> }
+@if(paymentsEditable && row.Amount > 0 && row.PaymentMethod != "Stripe" && Can("Delete")) { <button type="button" data-dialog-open="void-payment-@row.PaymentId">Void</button> }
 </div></td></tr> }
 @if(Model.Payments.Count == 0) { <tr><td colspan="10">No payments recorded.</td></tr> }
 </tbody></table></div></section>
 <section class="repair-section"><h2>Adjustments</h2><div class="repair-table-wrap"><table><thead><tr><th>Date (local time)</th><th>Type</th><th>Amount</th><th>Reason</th><th>Actions</th></tr></thead><tbody>
 @foreach(var row in Model.Adjustments) { <tr><td>@(GarageClock.Local(row.PerformedUtc, GarageConfiguration).ToString("MMM d, yyyy h:mm tt"))</td><td>@row.AdjustmentType</td><td>@CurrencyDisplay.Cad(row.Amount)</td><td>@row.Reason</td><td><div class="repair-actions">
-@if(open && row.AdjustmentType != "Voided" && Can("Edit")) { <a class="app-action-link" asp-action="ApplyInvoiceAdjustment" asp-route-id="@Model.Invoice.InvoiceNumber" asp-route-adjustmentId="@row.InvoiceAdjustmentId">Edit</a> }
-@if(open && row.AdjustmentType != "Voided" && Can("Delete")) { <button type="button" data-dialog-open="void-adjustment-@row.InvoiceAdjustmentId">Void</button> }
+@if(open && !Model.StripeCheckoutPending && row.AdjustmentType != "Voided" && Can("Edit")) { <a class="app-action-link" asp-action="ApplyInvoiceAdjustment" asp-route-id="@Model.Invoice.InvoiceNumber" asp-route-adjustmentId="@row.InvoiceAdjustmentId">Edit</a> }
+@if(open && !Model.StripeCheckoutPending && row.AdjustmentType != "Voided" && Can("Delete")) { <button type="button" data-dialog-open="void-adjustment-@row.InvoiceAdjustmentId">Void</button> }
 </div></td></tr> }
 @if(Model.Adjustments.Count == 0) { <tr><td colspan="5">No adjustments recorded.</td></tr> }
 </tbody></table></div></section>
@@ -41,11 +42,11 @@
 @if(paymentsEditable) {
     if(Can("Create") && Model.Balance > 0) { @await Html.PartialAsync("_PaymentEditor", new PaymentSaveForm { InvoiceId = Model.Invoice.InvoiceId, Amount = Model.Balance, PaidUtc = GarageClock.Now(GarageConfiguration).Date }) }
     foreach(var row in Model.Payments.Where(x => x.Amount > 0)) {
-        if(Can("Edit")) { @await Html.PartialAsync("_PaymentEditor", new PaymentSaveForm { InvoiceId = Model.Invoice.InvoiceId, PaymentId = row.PaymentId, Amount = row.Amount ?? 0, PaymentMethod = row.PaymentMethod ?? "Cash", ReferenceNumber = row.ReferenceNumber, PaidUtc = row.PaidUtc, Notes = row.Notes ?? "" }) }
-        if(Can("Delete")) { @await Html.PartialAsync("_WorkflowReasonDialog", new WorkflowReasonDialog($"void-payment-{row.PaymentId}", "Void Payment", "VoidInvoicePayment", row.PaymentId)) }
+        if(row.PaymentMethod != "Stripe" && Can("Edit")) { @await Html.PartialAsync("_PaymentEditor", new PaymentSaveForm { InvoiceId = Model.Invoice.InvoiceId, PaymentId = row.PaymentId, Amount = row.Amount ?? 0, PaymentMethod = row.PaymentMethod ?? "Cash", ReferenceNumber = row.ReferenceNumber, PaidUtc = row.PaidUtc, Notes = row.Notes ?? "" }) }
+        if(row.PaymentMethod != "Stripe" && Can("Delete")) { @await Html.PartialAsync("_WorkflowReasonDialog", new WorkflowReasonDialog($"void-payment-{row.PaymentId}", "Void Payment", "VoidInvoicePayment", row.PaymentId)) }
     }
 }
-@if(open) {
+@if(open && !Model.StripeCheckoutPending) {
     if(Can("Delete")) { @await Html.PartialAsync("_WorkflowReasonDialog", new WorkflowReasonDialog("void-invoice", "Void Invoice", "VoidInvoice", Model.Invoice.InvoiceId)) }
     foreach(var row in Model.Adjustments.Where(x => x.AdjustmentType != "Voided")) {
         if(Can("Delete")) { @await Html.PartialAsync("_WorkflowReasonDialog", new WorkflowReasonDialog($"void-adjustment-{row.InvoiceAdjustmentId}", "Void Adjustment", "VoidInvoiceAdjustment", row.InvoiceAdjustmentId)) }

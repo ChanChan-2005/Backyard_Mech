@@ -55,7 +55,7 @@ namespace Backyard_Mech.Services
             "Dashboard", "ServiceQueue", "CustomerVehicle", "VehicleHistory", "Appointments", "AppointmentMechanicAvailability", "WorkOrderEvidencePhoto",
             "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "Suppliers",
             "ServiceCatalog", "LabourTimeTracking", "QualityControl", "ToolTracking", "InvoiceRegistry", "InvoicePaymentReceipt",
-            "ArchiveRecords", "RecordsDisposition", "Reports", "Employees", "StaffAccounts", "Settings",
+            "ArchiveRecords", "RecordsDisposition", "Reports", "Employees", "StaffAccounts", "Settings", "StartStripeCheckout", "StripeCheckoutReturn",
             "SupplierPostalCodeSuggestions"
         };
 
@@ -211,7 +211,8 @@ namespace Backyard_Mech.Services
                 "InvoiceRegistry" or "InvoiceDetails" or "InvoicePaymentReceipt" => ("Invoices", "View"),
                 "GenerateInvoice" or "RecordPayment" => ("Invoices", "Create"),
                 "ApplyInvoiceAdjustment" or "IssueCreditAdjustment" => ("Invoices", "Edit"),
-                "IssueInvoice" or "AddInvoicePayment" => ("Invoices", "Create"),
+                "IssueInvoice" or "AddInvoicePayment" or "StartStripeCheckout" => ("Invoices", "Create"),
+                "StripeCheckoutReturn" => ("Invoices", "View"),
                 "EditInvoicePayment" or "AddInvoiceAdjustment" or "EditInvoiceAdjustment" => ("Invoices", "Edit"),
                 "VoidInvoice" or "VoidInvoicePayment" or "VoidInvoiceAdjustment" => ("Invoices", "Delete"),
 

@@ -60,6 +60,7 @@ namespace Backyard_Mech.Data
         public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
         public DbSet<InvoiceAdjustment> InvoiceAdjustments => Set<InvoiceAdjustment>();
         public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<StripeCheckoutAttempt> StripeCheckoutAttempts => Set<StripeCheckoutAttempt>();
         public DbSet<InvoiceNumberCounter> InvoiceNumberCounters => Set<InvoiceNumberCounter>();
         public DbSet<ProductListing> ProductListings => Set<ProductListing>();
 
@@ -237,6 +238,12 @@ namespace Backyard_Mech.Data
             modelBuilder.Entity<InvoiceLineItem>().ToTable("InvoiceLineItem");
             modelBuilder.Entity<InvoiceAdjustment>().ToTable("InvoiceAdjustment");
             modelBuilder.Entity<Payment>().ToTable("Payment");
+            modelBuilder.Entity<StripeCheckoutAttempt>(entity =>
+            {
+                entity.ToTable("StripeCheckoutAttempt");
+                entity.HasIndex(x => x.SessionId).IsUnique().HasFilter("[SessionId] IS NOT NULL");
+                entity.HasIndex(x => x.InvoiceId).IsUnique().HasFilter("[Status] = N'Pending'");
+            });
             modelBuilder.Entity<InvoiceNumberCounter>().ToTable("InvoiceNumberCounter");
             modelBuilder.Entity<ProductListing>().ToTable("ProductListing");
         }

@@ -243,6 +243,7 @@ public sealed class InvoiceWorkflowViewModel
 {
     public Invoice Invoice { get; set; } = new();
     public bool PaymentsLocked { get; set; }
+      public bool StripeCheckoutPending { get; set; }
     public List<InvoiceLineItem> Lines { get; set; } = new();
     public List<Payment> Payments { get; set; } = new();
     public List<InvoiceAdjustment> Adjustments { get; set; } = new();

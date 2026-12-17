@@ -3822,6 +3822,7 @@ namespace Backyard_Mech.Controllers
             var invoice = await _dbContext.Invoices.AsNoTracking().FirstOrDefaultAsync(x => x.InvoiceId == numeric || x.InvoiceNumber == id);
             if (invoice is null) return NotFound();
             var model = new InvoiceWorkflowViewModel { Invoice = invoice, OpenModal = modal,
+                StripeCheckoutPending = await _dbContext.StripeCheckoutAttempts.AsNoTracking().AnyAsync(x => x.InvoiceId == invoice.InvoiceId && x.Status == "Pending"),
                 PaymentsLocked = invoice.WorkOrderId.HasValue && await _dbContext.WorkOrders.AsNoTracking().AnyAsync(x => x.WorkOrderId == invoice.WorkOrderId.Value && x.ReleasedUtc != null),
                 Lines = await _dbContext.InvoiceLineItems.AsNoTracking().Where(x => x.InvoiceId == invoice.InvoiceId).ToListAsync(),
                 Payments = await _dbContext.Payments.AsNoTracking().Where(x => x.InvoiceId == invoice.InvoiceId).OrderByDescending(x => x.PaidUtc).ToListAsync(),

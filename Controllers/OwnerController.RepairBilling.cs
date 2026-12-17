@@ -130,6 +130,8 @@ public partial class OwnerController
 
     private async Task EnsureInvoicePaymentsEditable(Invoice invoice)
     {
+        Require(!await _dbContext.StripeCheckoutAttempts.AnyAsync(x => x.InvoiceId == invoice.InvoiceId && x.Status == "Pending"),
+            "A Stripe checkout is pending. Wait for its payment or expiration before changing this invoice.");
         var vehicleReleased = invoice.WorkOrderId.HasValue && await _dbContext.WorkOrders
             .AnyAsync(x => x.WorkOrderId == invoice.WorkOrderId.Value && x.ReleasedUtc != null);
         Require(!vehicleReleased, "Payments are locked because the vehicle has been released to the customer.");
@@ -199,6 +201,7 @@ public partial class OwnerController
         {
             payment = (await _dbContext.Payments.FindAsync(form.PaymentId))!;
             Require(payment is not null && payment.InvoiceId == invoice.InvoiceId && payment.Amount > 0, "Payment not found or already voided.");
+            Require(payment.PaymentMethod != "Stripe", "Stripe payments must be managed through Stripe refunds.");
             WorkflowAudit("Payment", form.PaymentId, "Before edit", payment);
         }
         payment.Amount = form.Amount;
@@ -222,6 +225,7 @@ public partial class OwnerController
         Require(payment?.InvoiceId is not null && payment.Amount > 0, "Payment is missing or already voided.");
         var invoice = await OpenInvoice(payment!.InvoiceId!.Value);
         await EnsureInvoicePaymentsEditable(invoice);
+        Require(payment.PaymentMethod != "Stripe", "Stripe payments must be managed through Stripe refunds.");
         WorkflowAudit("Payment", form.Id, "Void payment", new { Original = payment, form.Reason });
         payment.Notes = $"Voided payment of {CurrencyDisplay.Cad(payment.Amount)}: {form.Reason}. {payment.Notes}";
         payment.Amount = 0;
@@ -247,6 +251,7 @@ public partial class OwnerController
     {
         await UseSubmission(form.SubmissionToken);
         var invoice = await OpenInvoice(form.InvoiceId);
+        Require(!await _dbContext.StripeCheckoutAttempts.AnyAsync(x => x.InvoiceId == invoice.InvoiceId && x.Status == "Pending"), "A Stripe checkout is pending.");
         InvoiceAdjustment adjustment;
         if (form.InvoiceAdjustmentId == 0)
         {
@@ -270,6 +275,7 @@ public partial class OwnerController
 
     private async Task RecalculateAdjustedInvoice(Invoice invoice)
     {
+        Require(!await _dbContext.StripeCheckoutAttempts.AnyAsync(x => x.InvoiceId == invoice.InvoiceId && x.Status == "Pending"), "A Stripe checkout is pending.");
         await _dbContext.SaveChangesAsync();
         var adjustments = await _dbContext.InvoiceAdjustments.Where(x => x.InvoiceId == invoice.InvoiceId).ToListAsync();
         invoice.Total = (invoice.Subtotal ?? 0) + (invoice.TaxAmount ?? 0) + adjustments.Sum(x => x.AdjustmentType == "Credit" ? -(x.Amount ?? 0) : x.AdjustmentType == "Debit" ? x.Amount ?? 0 : 0);
@@ -293,6 +299,7 @@ public partial class OwnerController
     public Task<IActionResult> VoidInvoice(WorkflowReasonForm form) => SaveWorkflow(async () =>
     {
         var invoice = await OpenInvoice(form.Id);
+        Require(!await _dbContext.StripeCheckoutAttempts.AnyAsync(x => x.InvoiceId == invoice.InvoiceId && x.Status == "Pending"), "A Stripe checkout is pending.");
         Require(!await _dbContext.Payments.AnyAsync(x => x.InvoiceId == form.Id && x.Amount > 0), "An invoice with payments cannot be voided. Resolve its payments first.");
         if (invoice.WorkOrderId is null)
         {
