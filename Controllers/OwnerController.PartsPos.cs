@@ -26,11 +26,18 @@ public partial class OwnerController
             .Where(rate => (!rate.EffectiveFrom.HasValue || rate.EffectiveFrom <= now) &&
                 (!rate.EffectiveTo.HasValue || rate.EffectiveTo >= now) && rate.Rate >= 0 && rate.Rate <= 1)
             .OrderBy(rate => rate.Description).ToListAsync();
+        var pendingRows = await _dbContext.StripeCheckoutAttempts.AsNoTracking()
+            .Where(x => x.IsPos && x.Status == "Pending")
+            .Join(_dbContext.Invoices.AsNoTracking(), attempt => attempt.InvoiceId, invoice => invoice.InvoiceId,
+                (attempt, invoice) => new { invoice.InvoiceId, invoice.InvoiceNumber, invoice.Total })
+            .OrderBy(x => x.InvoiceId).ToListAsync();
+        var pending = pendingRows.Select(x => new PendingStripePosRow(x.InvoiceId, x.InvoiceNumber ?? $"#{x.InvoiceId}", x.Total ?? 0)).ToList();
         return View(new PartsPosViewModel
         {
             Parts = parts.Select(part => new PartsPosItem(part.PartId, part.SKU ?? "", part.Name ?? "Part",
                 part.UnitPrice!.Value, Math.Max(0, part.QuantityOnHand - reservedByPart.GetValueOrDefault(part.PartId)))).Where(part => part.Available > 0).ToList(),
-            Taxes = taxes.Select(rate => new PartsPosTax(rate.TaxRateId, rate.Description ?? "Tax", rate.Rate ?? 0)).ToList()
+            Taxes = taxes.Select(rate => new PartsPosTax(rate.TaxRateId, rate.Description ?? "Tax", rate.Rate ?? 0)).ToList(),
+            PendingStripeCheckouts = pending
         });
     }
 
@@ -229,7 +236,7 @@ public partial class OwnerController
         if (attempt is null) return NotFound();
         if (attempt.Status == "Paid") return RedirectToAction(nameof(PartsPosReceipt), new { id });
         TempData["OwnerMessage"] = canceled
-            ? "Stripe checkout was canceled. Stock stays reserved until the checkout expires."
+            ? "You left Stripe Checkout. Use Cancel unpaid checkout below to release the reserved stock safely."
             : "Stripe payment is awaiting confirmation. Refresh the invoice before handing over parts.";
         return RedirectToAction(nameof(PartsPos));
     }

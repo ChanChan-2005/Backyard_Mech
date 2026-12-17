@@ -1,4 +1,5 @@
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
@@ -90,6 +91,76 @@ public partial class OwnerController
             publicUri.AbsolutePath != "/" || publicUri.Query.Length > 0 || publicUri.Fragment.Length > 0)
             return "Stripe public base URL must be your website's HTTPS origin (Stripe__PublicBaseUrl).";
         return null;
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> CancelStripeCheckout(int invoiceId, [FromServices] IConfiguration configuration) =>
+        CancelStripeAttemptAsync(invoiceId, isPos: false, configuration);
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> CancelStripePosCheckout(int invoiceId, [FromServices] IConfiguration configuration) =>
+        CancelStripeAttemptAsync(invoiceId, isPos: true, configuration);
+
+    private async Task<IActionResult> CancelStripeAttemptAsync(int invoiceId, bool isPos, IConfiguration configuration)
+    {
+        IActionResult Return() => isPos
+            ? RedirectToAction(nameof(PartsPos))
+            : RedirectToAction(nameof(InvoiceDetails), new { id = invoiceId });
+
+        var attempt = await _dbContext.StripeCheckoutAttempts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.InvoiceId == invoiceId && x.IsPos == isPos && x.Status == "Pending");
+        if (attempt is null)
+        {
+            TempData["OwnerMessage"] = "Stripe checkout has already been resolved. Refresh the payment status.";
+            return Return();
+        }
+        if (string.IsNullOrWhiteSpace(attempt.SessionId) || string.IsNullOrWhiteSpace(configuration["Stripe:SecretKey"]))
+        {
+            TempData["OwnerMessage"] = "Stripe checkout could not be verified. Payment options remain locked; contact support.";
+            TempData["OwnerMessageTone"] = "error";
+            return Return();
+        }
+
+        try
+        {
+            var service = new SessionService(new StripeClient(configuration["Stripe:SecretKey"]));
+            var session = await service.GetAsync(attempt.SessionId);
+            if (session.Status == "open" && session.PaymentStatus == "unpaid")
+            {
+                try
+                {
+                    session = await service.ExpireAsync(attempt.SessionId, new SessionExpireOptions(),
+                        new RequestOptions { IdempotencyKey = $"cancel-checkout-{attempt.StripeCheckoutAttemptId}" });
+                }
+                catch (StripeException)
+                {
+                    // The customer may have completed Checkout while expiration was requested.
+                    session = await service.GetAsync(attempt.SessionId);
+                }
+            }
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _dbContext.Database.ExecuteSqlRawAsync("DECLARE @r int; EXEC @r = sys.sp_getapplock @Resource=N'BackyardMech.RepairWorkflow', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @r < 0 THROW 51000, 'Workflow busy. Please retry.', 1;");
+            var current = await _dbContext.StripeCheckoutAttempts.SingleAsync(x => x.StripeCheckoutAttemptId == attempt.StripeCheckoutAttemptId);
+            await StripeCheckoutSettlement.ApplyAsync(_dbContext, current, session);
+            await _dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            TempData["OwnerMessage"] = current.Status switch
+            {
+                "Expired" => "Unpaid Stripe checkout canceled. Payment options are available again.",
+                "Paid" => "Stripe already confirmed this payment; it has been recorded once.",
+                _ => "Stripe is still processing this checkout. Payment options remain locked."
+            };
+        }
+        catch (Exception error)
+        {
+            HttpContext.RequestServices.GetRequiredService<ILogger<OwnerController>>()
+                .LogError(error, "Could not reconcile Stripe checkout {AttemptId}", attempt.StripeCheckoutAttemptId);
+            TempData["OwnerMessage"] = "Stripe checkout could not be safely canceled or verified. Payment options remain locked; retry or contact support.";
+            TempData["OwnerMessageTone"] = "error";
+        }
+        return Return();
     }
 
     [HttpGet]

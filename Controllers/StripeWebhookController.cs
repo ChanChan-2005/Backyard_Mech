@@ -53,52 +53,11 @@ public sealed class StripeWebhookController : ControllerBase
             return Ok();
         }
         if (attempt.Status != "Pending") return Ok();
-        if (stripeEvent.Type == "checkout.session.expired")
+        try { await StripeCheckoutSettlement.ApplyAsync(_db, attempt, session); }
+        catch (InvalidOperationException error)
         {
-            if (attempt.IsPos)
-            {
-                var posInvoice = await _db.Invoices.SingleAsync(x => x.InvoiceId == attempt.InvoiceId);
-                await StripePosInventory.FinishAsync(_db, posInvoice, paid: false);
-            }
-            attempt.Status = "Expired";
-        }
-        else
-        {
-            if (session.PaymentStatus != "paid") return Ok();
-            var invoice = await _db.Invoices.SingleOrDefaultAsync(x => x.InvoiceId == attempt.InvoiceId);
-            var paid = await _db.Payments.Where(x => x.InvoiceId == attempt.InvoiceId).SumAsync(x => x.Amount ?? 0);
-            if (invoice is null || invoice.InvoiceStatus == "Voided" || session.Currency != "cad" ||
-                session.AmountTotal != attempt.AmountCents || (invoice.Total ?? 0) - paid != attempt.AmountCents / 100m)
-            {
-                _logger.LogError("Stripe payment for invoice {InvoiceId} needs manual reconciliation. Session {SessionId}.", attempt.InvoiceId, session.Id);
-                return StatusCode(500);
-            }
-            PartTransaction? posHold = null;
-            if (attempt.IsPos)
-            {
-                posHold = await _db.PartTransactions.AsNoTracking().FirstOrDefaultAsync(x =>
-                    x.TransactionType == "POS Hold" && x.Notes == StripePosInventory.HoldNote(invoice.InvoiceId));
-                await StripePosInventory.FinishAsync(_db, invoice, paid: true);
-            }
-            var payment = new Payment
-            {
-                InvoiceId = invoice.InvoiceId,
-                Amount = attempt.AmountCents / 100m,
-                AmountTendered = 0,
-                ChangeGiven = 0,
-                PaymentMethod = "Stripe",
-                ReferenceNumber = session.PaymentIntentId ?? session.Id,
-                PaidUtc = DateTime.UtcNow,
-                ReceivedByUserId = posHold?.PerformedByUserId,
-                ReceivedByName = posHold?.PerformedByName ?? "Stripe Checkout",
-                Notes = attempt.IsPos ? "Parts POS Stripe Checkout card payment" : "Stripe Checkout card payment"
-            };
-            _db.Payments.Add(payment);
-            await _db.SaveChangesAsync();
-            payment.ReceiptNumber = $"RCP-{invoice.InvoiceNumber}-{payment.PaymentId:0000}";
-            invoice.InvoiceStatus = "Paid";
-            invoice.PaidUtc = DateTime.UtcNow;
-            attempt.Status = "Paid";
+            _logger.LogError(error, "Stripe session {SessionId} needs reconciliation.", session.Id);
+            return StatusCode(500);
         }
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();

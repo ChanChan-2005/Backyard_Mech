@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="~/css/owner/parts/parts-pos.css" asp-append-version="true" />
 <section class="parts-pos" data-parts-pos>
     @if (TempData["OwnerMessage"] is string message) { <div class="parts-pos-alert" role="alert">@message</div> }
+    @foreach (var pending in Model.PendingStripeCheckouts) { <div class="parts-pos-alert" role="status">Stripe checkout for @pending.InvoiceNumber (@CurrencyDisplay.Cad(pending.Amount)) is pending. <form method="post" asp-action="CancelStripePosCheckout" asp-route-invoiceId="@pending.InvoiceId">@Html.AntiForgeryToken()<button type="submit">Cancel unpaid checkout</button></form></div> }
     <header class="parts-pos-heading">
         <h2>New parts sale</h2>
         <a class="parts-pos-inventory-link" href="/Owner/PartsManagement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>Inventory registry</a>

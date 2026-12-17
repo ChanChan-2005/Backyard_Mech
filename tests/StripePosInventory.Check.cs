@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 await VerifyAsync(paid: true);
 await VerifyAsync(paid: false);
 await VerifyMismatchAsync();
+await StripeCheckoutSettlementChecks.RunAsync();
 Console.WriteLine("Stripe POS inventory checks passed.");
 
 static async Task VerifyAsync(bool paid)

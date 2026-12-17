@@ -53,7 +53,7 @@ namespace Backyard_Mech.Services
         private static readonly HashSet<string> ModulePages = new(StringComparer.OrdinalIgnoreCase)
         {
             "Dashboard", "ServiceQueue", "CustomerVehicle", "VehicleHistory", "Appointments", "AppointmentMechanicAvailability", "WorkOrderEvidencePhoto",
-            "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "StripePosReturn", "Suppliers",
+            "EstimateApprovals", "WorkOrders", "BayManagement", "PartsManagement", "PartsPos", "StripePosReturn", "CancelStripePosCheckout", "CancelStripeCheckout", "Suppliers",
             "ServiceCatalog", "LabourTimeTracking", "QualityControl", "ToolTracking", "InvoiceRegistry", "InvoicePaymentReceipt",
             "ArchiveRecords", "RecordsDisposition", "Reports", "Employees", "StaffAccounts", "Settings", "StartStripeCheckout", "StripeCheckoutReturn",
             "SupplierPostalCodeSuggestions"
@@ -184,6 +184,7 @@ namespace Backyard_Mech.Services
 
                 "PartsManagement" or "PartDetails" or "PartAuditLog" or "SparesAllocation" => ("Inventory", "View"),
                 "PartsPos" or "PartsPosReceipt" or "StripePosReturn" => ("Inventory", "View"),
+                "CancelStripePosCheckout" => ("Inventory", "Create"),
                 "CheckoutParts" => ("Inventory", "Create"),
                 "PartEntry" or "AddPart" or "AddProductListing" => ("Inventory", "Create"),
                 "EditPart" or "EditProductListing" => ("Inventory", "Edit"),
@@ -211,7 +212,7 @@ namespace Backyard_Mech.Services
                 "InvoiceRegistry" or "InvoiceDetails" or "InvoicePaymentReceipt" => ("Invoices", "View"),
                 "GenerateInvoice" or "RecordPayment" => ("Invoices", "Create"),
                 "ApplyInvoiceAdjustment" or "IssueCreditAdjustment" => ("Invoices", "Edit"),
-                "IssueInvoice" or "AddInvoicePayment" or "StartStripeCheckout" => ("Invoices", "Create"),
+                "IssueInvoice" or "AddInvoicePayment" or "StartStripeCheckout" or "CancelStripeCheckout" => ("Invoices", "Create"),
                 "StripeCheckoutReturn" => ("Invoices", "View"),
                 "EditInvoicePayment" or "AddInvoiceAdjustment" or "EditInvoiceAdjustment" => ("Invoices", "Edit"),
                 "VoidInvoice" or "VoidInvoicePayment" or "VoidInvoiceAdjustment" => ("Invoices", "Delete"),

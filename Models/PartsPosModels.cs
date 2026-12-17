@@ -6,6 +6,7 @@ public sealed class PartsPosViewModel
 {
     public IReadOnlyList<PartsPosItem> Parts { get; set; } = Array.Empty<PartsPosItem>();
     public IReadOnlyList<PartsPosTax> Taxes { get; set; } = Array.Empty<PartsPosTax>();
+    public IReadOnlyList<PendingStripePosRow> PendingStripeCheckouts { get; set; } = Array.Empty<PendingStripePosRow>();
 }
 
 public sealed class PartsPosReceiptViewModel
@@ -17,6 +18,7 @@ public sealed class PartsPosReceiptViewModel
 
 public sealed record PartsPosItem(int PartId, string Sku, string Name, decimal Price, int Available);
 public sealed record PartsPosTax(int TaxRateId, string Name, decimal Rate);
+public sealed record PendingStripePosRow(int InvoiceId, string InvoiceNumber, decimal Amount);
 public sealed class PartsPosCheckoutForm
 {
     public Guid SubmissionToken { get; set; }

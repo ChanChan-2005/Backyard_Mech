@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="StripePosInventory.Check.cs" />
+    <Compile Include="StripeCheckoutSettlement.Check.cs" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.0" />
     <ProjectReference Include="../Backyard_Mech.csproj" />
   </ItemGroup>
