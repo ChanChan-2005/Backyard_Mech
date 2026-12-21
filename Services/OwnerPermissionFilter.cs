@@ -139,7 +139,8 @@ namespace Backyard_Mech.Services
                 "UpdateService" or "SetServiceState" => ("Services", "Edit"),
                 "SettingsCategories" => ("Settings", "View"),
                 "CreateCategory" => ("Settings", "Create"),
-                "UpdateCategory" or "SetCategoryState" or "UpdateTax" => ("Settings", "Edit"),
+                "UpdateCategory" or "SetCategoryState" or "UpdateTax" or "SetTaxRegistration" => ("Settings", "Edit"),
+                "CreateTax" => ("Settings", "Create"),
 
                 "CustomerVehicle" or "CustomerDetails" or "CustomerVehicles" or "CustomerServiceHistory" => ("Customers", "View"),
                 "AddCustomer" => ("Customers", "Create"),

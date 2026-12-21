@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.Json;
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -103,15 +104,9 @@ public partial class OwnerController
         return RedirectToAction(nameof(EstimateDetails), new { id = form.Id });
     }, nameof(EstimateDetails), new { id = form.Id });
 
-    private async Task<decimal> TaxFraction(int? id, DateTime date)
-    {
-        if (id is null) return 0;
-        var rate = await _dbContext.TaxRates.FindAsync(id.Value);
-        Require(rate is not null && rate.Rate is >= 0 and <= 1 &&
-            (!rate.EffectiveFrom.HasValue || rate.EffectiveFrom.Value <= date) &&
-            (!rate.EffectiveTo.HasValue || rate.EffectiveTo.Value >= date), "Choose a tax rate that is effective on this date.");
-        return rate!.Rate ?? 0;
-    }
+    private CanadianTaxService TaxService => HttpContext.RequestServices.GetRequiredService<CanadianTaxService>();
+    private async Task<decimal> TaxFraction(DateTime date) =>
+        (await TaxService.EffectiveRateAsync(date))?.Rate ?? 0;
 
     private async Task<EstimateEditorViewModel> EstimateEditor(EstimateSaveForm? form = null)
     {
@@ -181,11 +176,12 @@ public partial class OwnerController
         var subtotal = lines.Sum(x => x.LineTotal ?? 0);
         Require(!lines.Where(x => x.LineType == "Part").GroupBy(x => x.PartId).Any(x => x.Count() > 1), "Use one line per part; update its quantity instead.");
         Require(!lines.Where(x => x.LineType == "Labour").GroupBy(x => (x.ServiceId, x.Description?.ToUpperInvariant())).Any(x => x.Count() > 1), "Use one line per labour task.");
-        var tax = Math.Round(subtotal * await TaxFraction(form.TaxRateId, DateTime.UtcNow), 2, MidpointRounding.AwayFromZero);
+        var appliedRate = await TaxFraction(DateTime.UtcNow);
+        var totals = CanadianTaxService.Calculate(lines.Select(x => x.LineTotal ?? 0), 0, appliedRate);
         if (form.EstimateId == 0) { _dbContext.Estimates.Add(estimate!); await _dbContext.SaveChangesAsync(); }
         if (latest is not null) { latest.ApprovalToken = null; latest.ApprovalTokenExpiresUtc = null; }
         var revision = new EstimateRevision { EstimateId = estimate!.EstimateId, RevisionNumber = (latest?.RevisionNumber ?? 0) + 1,
-            EstimateStatus = "Draft", Subtotal = subtotal, TaxAmount = tax, Total = subtotal + tax,
+            EstimateStatus = "Draft", Subtotal = totals.Subtotal, TaxAmount = totals.TaxAmount, AppliedTaxRate = appliedRate, Total = totals.Total,
             RevisionReason = form.Reason.Trim(), CreatedByUserId = HttpContext.Session.GetString("UserId"),
             CreatedByName = HttpContext.Session.GetString("UserName"), CreatedUtc = DateTime.UtcNow };
         _dbContext.EstimateRevisions.Add(revision);

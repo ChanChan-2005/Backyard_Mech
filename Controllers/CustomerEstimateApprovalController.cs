@@ -1,6 +1,7 @@
 using System.Data;
 using Backyard_Mech.Data;
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,6 +52,15 @@ public sealed class CustomerEstimateApprovalController(ApplicationDbContext db) 
 
         foreach (var line in lines) line.ApprovalStatus = selected.Contains(line.EstimateRevisionLineItemId) ? "Approved" :
             form.Decision == "Changes Requested" ? "Pending" : "Declined";
+        if (form.Decision is "Approved" or "Partially Approved")
+        {
+            var approved = lines.Where(x => x.ApprovalStatus == "Approved").ToList();
+            var rate = revision.AppliedTaxRate ?? (revision.Subtotal > 0 ? Math.Round((revision.TaxAmount ?? 0) / revision.Subtotal.Value, 4) : 0);
+            var totals = CanadianTaxService.Calculate(approved.Select(x => x.LineTotal ?? 0), 0, rate);
+            revision.Subtotal = totals.Subtotal;
+            revision.TaxAmount = totals.TaxAmount;
+            revision.Total = totals.Total;
+        }
         revision.EstimateStatus = form.Decision;
         revision.RespondedUtc = DateTime.UtcNow;
         revision.ApprovalToken = null;
@@ -78,6 +88,7 @@ public sealed class CustomerEstimateApprovalController(ApplicationDbContext db) 
         return new CustomerApprovalViewModel { Token = token, EstimateNumber = estimate.EstimateId, RevisionNumber = revision.RevisionNumber ?? 1,
             Customer = appointment.CustomerName ?? "Customer", Vehicle = vehicle is null ? "Vehicle" : $"{vehicle.Year} {vehicle.Make} {vehicle.Model} ({vehicle.LicensePlate})",
             ExpiresUtc = revision.ApprovalTokenExpiresUtc!.Value, Total = revision.Total ?? 0,
+            Subtotal = revision.Subtotal ?? 0, TaxAmount = revision.TaxAmount ?? 0, TaxRate = revision.AppliedTaxRate ?? 0,
             Lines = await db.EstimateRevisionLineItems.AsNoTracking().Where(x => x.EstimateRevisionId == revision.EstimateRevisionId).OrderBy(x => x.EstimateRevisionLineItemId).ToListAsync() };
     }
 }

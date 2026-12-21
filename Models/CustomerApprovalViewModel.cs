@@ -9,5 +9,8 @@ public sealed class CustomerApprovalViewModel
     public int RevisionNumber { get; set; }
     public DateTime ExpiresUtc { get; set; }
     public decimal Total { get; set; }
+    public decimal Subtotal { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal TaxRate { get; set; }
     public List<EstimateRevisionLineItem> Lines { get; set; } = new();
 }

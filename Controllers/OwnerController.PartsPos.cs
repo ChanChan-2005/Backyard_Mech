@@ -22,10 +22,7 @@ public partial class OwnerController
             .ToListAsync();
         var reservedByPart = reservations.GroupBy(row => row.PartId!.Value)
             .ToDictionary(group => group.Key, group => group.GroupBy(row => row.WorkOrderId).Sum(ReservedUnits));
-        var taxes = await _dbContext.TaxRates.AsNoTracking()
-            .Where(rate => (!rate.EffectiveFrom.HasValue || rate.EffectiveFrom <= now) &&
-                (!rate.EffectiveTo.HasValue || rate.EffectiveTo >= now) && rate.Rate >= 0 && rate.Rate <= 1)
-            .OrderBy(rate => rate.Description).ToListAsync();
+        var currentTax = await TaxService.EffectiveRateAsync(now);
         var pendingRows = await _dbContext.StripeCheckoutAttempts.AsNoTracking()
             .Where(x => x.IsPos && x.Status == "Pending")
             .Join(_dbContext.Invoices.AsNoTracking(), attempt => attempt.InvoiceId, invoice => invoice.InvoiceId,
@@ -36,7 +33,7 @@ public partial class OwnerController
         {
             Parts = parts.Select(part => new PartsPosItem(part.PartId, part.SKU ?? "", part.Name ?? "Part",
                 part.UnitPrice!.Value, Math.Max(0, part.QuantityOnHand - reservedByPart.GetValueOrDefault(part.PartId)))).Where(part => part.Available > 0).ToList(),
-            Taxes = taxes.Select(rate => new PartsPosTax(rate.TaxRateId, rate.Description ?? "Tax", rate.Rate ?? 0)).ToList(),
+            Taxes = currentTax is null ? new List<PartsPosTax>() : new List<PartsPosTax>{new(currentTax.TaxRateId,currentTax.TaxName ?? currentTax.Description ?? "HST",currentTax.Rate ?? 0)},
             PendingStripeCheckouts = pending
         });
     }
@@ -85,8 +82,9 @@ public partial class OwnerController
                 Quantity = entry.Quantity, UnitPrice = price, LineTotal = checked(entry.Quantity * price) });
         }
         var subtotal = lines.Sum(line => line.LineTotal ?? 0);
-        var tax = Math.Round(subtotal * await TaxFraction(form.TaxRateId, now), 2, MidpointRounding.AwayFromZero);
-        var total = checked(subtotal + tax);
+        var rate = await TaxService.EffectiveRateAsync(now);
+        var totals = CanadianTaxService.Calculate(lines.Select(x=>x.LineTotal??0),0,rate?.Rate??0);
+        var total = totals.Total;
         Require(total > 0 && total <= 9999999999999999.99m, "The sale total must fit within 18 digits and two decimal places.");
         Require(form.PaymentMethod != "Cash" || form.AmountTendered >= total, "Cash tendered must cover the total.");
         Require(form.PaymentMethod == "Cash" || form.AmountTendered == 0, "Tendered amount applies to cash payments only.");
@@ -95,8 +93,8 @@ public partial class OwnerController
         var number = await NextInvoiceNumberAsync(now);
 
         var invoice = new Invoice { InvoiceNumber = number, CustomerFirstName = "Walk-in customer",
-            IssuedUtc = now, TaxRateId = form.TaxRateId,
-            Subtotal = subtotal, TaxAmount = tax, Total = total, InvoiceStatus = "Paid", PaidUtc = now };
+            IssuedUtc = now, InvoiceStatus = "Paid", PaidUtc = now };
+        CanadianTaxService.ApplySnapshot(invoice,rate,totals);
         _dbContext.Invoices.Add(invoice);
         await _dbContext.SaveChangesAsync();
         foreach (var line in lines) line.InvoiceId = invoice.InvoiceId;
@@ -157,14 +155,15 @@ public partial class OwnerController
                     Quantity = entry.Quantity, UnitPrice = part.UnitPrice, LineTotal = checked(entry.Quantity * part.UnitPrice!.Value) });
             }
             var subtotal = lines.Sum(x => x.LineTotal ?? 0);
-            var tax = Math.Round(subtotal * await TaxFraction(form.TaxRateId, now), 2, MidpointRounding.AwayFromZero);
-            var total = checked(subtotal + tax);
+            var rate = await TaxService.EffectiveRateAsync(now);
+            var totals = CanadianTaxService.Calculate(lines.Select(x=>x.LineTotal??0),0,rate?.Rate??0);
+            var total = totals.Total;
             Require(total >= 0.50m && total <= 999999.99m, "Stripe POS total must be between CA$0.50 and CA$999,999.99.");
 
             var number = await NextInvoiceNumberAsync(now);
             var invoice = new Invoice { InvoiceNumber = number, CustomerFirstName = "Walk-in customer",
-                IssuedUtc = now, TaxRateId = form.TaxRateId, Subtotal = subtotal, TaxAmount = tax,
-                Total = total, InvoiceStatus = "Issued" };
+                IssuedUtc = now, InvoiceStatus = "Issued" };
+            CanadianTaxService.ApplySnapshot(invoice,rate,totals);
             _dbContext.Invoices.Add(invoice);
             await _dbContext.SaveChangesAsync();
             foreach (var line in lines) line.InvoiceId = invoice.InvoiceId;

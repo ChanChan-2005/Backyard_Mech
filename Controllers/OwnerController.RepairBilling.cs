@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -107,12 +108,17 @@ public partial class OwnerController
         Require(lines.Count > 0 && lines.Sum(x => x.LineTotal ?? 0) > 0, "Record installed parts or completed labour before issuing an invoice.");
         var subtotal = lines.Sum(x => x.LineTotal ?? 0);
         var issuedUtc = DateTime.UtcNow;
-        var tax = Math.Round(subtotal * await TaxFraction(form.TaxRateId, issuedUtc), 2, MidpointRounding.AwayFromZero);
+        var rate = await TaxService.EffectiveRateAsync(issuedUtc);
+        var totals = CanadianTaxService.Calculate(lines.Select(x => x.LineTotal ?? 0), 0, rate?.Rate ?? 0);
+        var approvedRevision = order.ApprovedEstimateRevisionId.HasValue ? await _dbContext.EstimateRevisions.FindAsync(order.ApprovedEstimateRevisionId.Value) : null;
+        if (approvedRevision is not null && approvedRevision.AppliedTaxRate.HasValue &&
+            approvedRevision.AppliedTaxRate != (rate?.Rate ?? 0) && !form.ConfirmTaxRateChange)
+            Require(false,"The effective HST rate differs from the approved estimate. Review the total and confirm the rate change before issuing.");
         var number = await NextInvoiceNumberAsync(issuedUtc);
         var invoice = new Invoice { WorkOrderId = order.WorkOrderId, CustomerId = customer?.CustomerId,
             CustomerFirstName = customer?.FirstName ?? appointment.CustomerName, CustomerMiddleName = customer?.MiddleName, CustomerLastName = customer?.LastName,
-            InvoiceNumber = number, IssuedUtc = issuedUtc, TaxRateId = form.TaxRateId, Subtotal = subtotal, TaxAmount = tax,
-            Total = subtotal + tax, InvoiceStatus = "Issued" };
+            InvoiceNumber = number, IssuedUtc = issuedUtc, InvoiceStatus = "Issued" };
+        CanadianTaxService.ApplySnapshot(invoice,rate,totals);
         _dbContext.Invoices.Add(invoice);
         await _dbContext.SaveChangesAsync();
         foreach (var line in lines) line.InvoiceId = invoice.InvoiceId;
@@ -267,6 +273,9 @@ public partial class OwnerController
         }
         adjustment.AdjustmentType = form.AdjustmentType;
         adjustment.Amount = form.Amount;
+        var (net,tax) = CanadianTaxService.SplitGrossAdjustment(form.Amount,invoice.AppliedTaxRate ?? 0);
+        adjustment.TaxAmount = tax;
+        adjustment.NetAmount = net;
         adjustment.Reason = form.Reason.Trim();
         await RecalculateAdjustedInvoice(invoice);
         WorkflowAudit("InvoiceAdjustment", adjustment.InvoiceAdjustmentId, "Save adjustment", form);

@@ -61,6 +61,7 @@ builder.Services.AddRateLimiter(options => {
 });
 builder.Services.AddScoped<RecordsDispositionService>();
 builder.Services.AddScoped<PermissionService>();
+builder.Services.AddScoped<CanadianTaxService>();
 builder.Services.AddScoped<GmailSmtpSender>();
 builder.Services.AddScoped<AutomaticEmailService>();
 builder.Services.AddHostedService<AutomaticEmailWorker>();

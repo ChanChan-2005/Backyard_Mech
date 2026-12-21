@@ -164,6 +164,7 @@ public sealed class GenerateInvoiceForm
 {
     [Range(1, int.MaxValue)] public int WorkOrderId { get; set; }
     public int? TaxRateId { get; set; }
+    public bool ConfirmTaxRateChange { get; set; }
 }
 
 public sealed class PaymentSaveForm

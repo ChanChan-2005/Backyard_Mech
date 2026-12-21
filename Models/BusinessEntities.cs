@@ -401,6 +401,7 @@ namespace Backyard_Mech.Models
         public DateTime? RespondedUtc { get; set; }
         public decimal? Subtotal { get; set; }
         public decimal? TaxAmount { get; set; }
+        public decimal? AppliedTaxRate { get; set; }
         public decimal? Total { get; set; }
         public string? RevisionReason { get; set; }
         public string? CreatedByUserId { get; set; }
@@ -569,7 +570,9 @@ namespace Backyard_Mech.Models
     public class TaxRate
     {
         public int TaxRateId { get; set; }
+        public string? TaxName { get; set; }
         public string? Description { get; set; }
+        public string ProvinceCode { get; set; } = "NL";
         public decimal? Rate { get; set; }
         public DateTime? EffectiveFrom { get; set; }
         public DateTime? EffectiveTo { get; set; }
@@ -586,6 +589,12 @@ namespace Backyard_Mech.Models
         public string? InvoiceNumber { get; set; }
         public DateTime IssuedUtc { get; set; }
         public int? TaxRateId { get; set; }
+        public int? AppliedTaxRateId { get; set; }
+        public string? AppliedTaxName { get; set; }
+        public decimal? AppliedTaxRate { get; set; }
+        public decimal? TaxableAmount { get; set; }
+        public decimal DiscountAmount { get; set; }
+        public decimal? TotalAmount { get; set; }
         public decimal? Subtotal { get; set; }
         public decimal? TaxAmount { get; set; }
         public decimal? Total { get; set; }
@@ -611,6 +620,8 @@ namespace Backyard_Mech.Models
         public int? InvoiceId { get; set; }
         public string? AdjustmentType { get; set; }
         public decimal? Amount { get; set; }
+        public decimal? TaxAmount { get; set; }
+        public decimal? NetAmount { get; set; }
         public string? Reason { get; set; }
         public string? PerformedByUserId { get; set; }
         public string? PerformedByName { get; set; }

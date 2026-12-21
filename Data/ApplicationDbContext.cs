@@ -204,7 +204,7 @@ namespace Backyard_Mech.Data
                 entity.Property(service => service.DefaultEstimatedHours).HasPrecision(8, 2);
             });
             modelBuilder.Entity<Estimate>().ToTable("Estimate");
-            modelBuilder.Entity<EstimateRevision>().ToTable("EstimateRevision");
+            modelBuilder.Entity<EstimateRevision>(entity => { entity.ToTable("EstimateRevision"); entity.Property(x => x.AppliedTaxRate).HasPrecision(6,4); });
             modelBuilder.Entity<EstimateRevisionLineItem>().ToTable("EstimateRevisionLineItem");
             modelBuilder.Entity<WorkOrder>().ToTable("WorkOrder");
             modelBuilder.Entity<WorkOrderAssignment>().ToTable("WorkOrderAssignment");
@@ -233,8 +233,14 @@ namespace Backyard_Mech.Data
             {
                 entity.ToTable("TaxRate");
                 entity.Property(taxRate => taxRate.Rate).HasPrecision(6, 4);
+                entity.Property(taxRate => taxRate.TaxName).HasMaxLength(160);
+                entity.Property(taxRate => taxRate.ProvinceCode).HasMaxLength(2).HasDefaultValue("NL");
             });
-            modelBuilder.Entity<Invoice>().ToTable("Invoice");
+            modelBuilder.Entity<Invoice>(entity => {
+                entity.ToTable("Invoice");
+                entity.Property(x => x.AppliedTaxRate).HasPrecision(6, 4);
+                entity.Property(x => x.AppliedTaxName).HasMaxLength(160);
+            });
             modelBuilder.Entity<InvoiceLineItem>().ToTable("InvoiceLineItem");
             modelBuilder.Entity<InvoiceAdjustment>().ToTable("InvoiceAdjustment");
             modelBuilder.Entity<Payment>().ToTable("Payment");

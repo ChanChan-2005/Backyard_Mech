@@ -41,7 +41,7 @@
             <div class="parts-pos-panel-head parts-pos-checkout-head"><div><span class="parts-pos-eyebrow">CHECKOUT</span><h3>Current sale <span class="parts-pos-cart-count" data-pos-cart-count>0</span></h3></div><button type="button" class="parts-pos-text-button" data-pos-clear>Clear all</button></div>
             <div class="parts-pos-cart" data-pos-cart><p class="parts-pos-empty">Add a part to start a sale.</p></div>
             <div class="parts-pos-fields">
-                <label>Tax <select name="TaxRateId" data-pos-tax><option value="" data-rate="0">No tax</option>@foreach (var tax in Model.Taxes) { <option value="@tax.TaxRateId" data-rate="@tax.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@tax.Name (@((tax.Rate * 100).ToString("0.##"))%)</option> }</select></label>
+                <label>Tax <select data-pos-tax disabled>@if (!Model.Taxes.Any()) { <option data-rate="0">HST collection pending registration confirmation</option> }@foreach (var tax in Model.Taxes) { <option data-rate="@tax.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@tax.Name (@((tax.Rate * 100).ToString("0.##"))%)</option> }</select></label>
                 <label>Payment method <select name="PaymentMethod" data-pos-method><option>Cash</option><option>Card</option><option>Bank Transfer</option><option>Stripe</option></select></label>
                 <label data-pos-tender-wrap>Cash tendered (CA$) <input name="AmountTendered" data-pos-tender type="number" min="0" max="9999999999999999.99" step="0.01" value="0.00" required /></label>
                 <label data-pos-reference-wrap hidden>Payment reference <input name="ReferenceNumber" data-pos-reference maxlength="100" /></label>

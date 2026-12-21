@@ -5673,6 +5673,17 @@ namespace Backyard_Mech.Controllers
             var adjustments = await _dbContext.InvoiceAdjustments.AsNoTracking()
                 .Where(adjustment => adjustment.InvoiceId != null && invoiceIds.Contains(adjustment.InvoiceId.Value))
                 .ToListAsync();
+            var taxPayments = await _dbContext.Payments.AsNoTracking()
+                .Where(payment => payment.PaidUtc >= start && payment.PaidUtc < endExclusive && payment.Amount > 0 && payment.InvoiceId != null)
+                .ToListAsync();
+            var taxPaymentInvoiceIds = taxPayments.Select(payment => payment.InvoiceId!.Value).Distinct().ToArray();
+            var taxPaymentInvoices = await _dbContext.Invoices.AsNoTracking()
+                .Where(invoice => taxPaymentInvoiceIds.Contains(invoice.InvoiceId) && invoice.InvoiceStatus != "Voided")
+                .ToDictionaryAsync(invoice => invoice.InvoiceId);
+            var taxAdjustments = await _dbContext.InvoiceAdjustments.AsNoTracking()
+                .Where(adjustment => adjustment.PerformedUtc >= start && adjustment.PerformedUtc < endExclusive &&
+                    (adjustment.AdjustmentType == "Credit" || adjustment.AdjustmentType == "Debit"))
+                .ToListAsync();
             var lineItems = await _dbContext.InvoiceLineItems.AsNoTracking()
                 .Where(line => line.InvoiceId != null && invoiceIds.Contains(line.InvoiceId.Value))
                 .ToListAsync();
@@ -5711,14 +5722,16 @@ namespace Backyard_Mech.Controllers
                     Paid = FormatMoney(paid),
                     Balance = FormatMoney(status.Equals("Voided", StringComparison.OrdinalIgnoreCase) ? 0 : Math.Max(0, invoiceTotal - paid)),
                     Amount = FormatMoney(invoiceTotal),
-                    AmountValue = status.Equals("Voided", StringComparison.OrdinalIgnoreCase) ? 0 : invoiceTotal - (invoice.TaxAmount ?? 0),
+                    AmountValue = status.Equals("Voided", StringComparison.OrdinalIgnoreCase) ? 0 :
+                        (invoice.Subtotal ?? ((invoice.TotalAmount ?? invoice.Total ?? 0) - (invoice.TaxAmount ?? 0))) - invoice.DiscountAmount +
+                        adjustments.Where(a => a.InvoiceId == invoice.InvoiceId).Sum(a => a.AdjustmentType == "Credit" ? -(a.NetAmount ?? a.Amount ?? 0) : a.AdjustmentType == "Debit" ? a.NetAmount ?? a.Amount ?? 0 : 0),
                     Status = status,
                     Tone = GetReportInvoiceTone(status)
                 };
             }).ToList();
 
             var activeInvoices = invoices.Where(invoice => !string.Equals(invoice.InvoiceStatus, "Voided", StringComparison.OrdinalIgnoreCase)).ToList();
-            var revenue = activeInvoices.Sum(invoice => (invoice.Total ?? 0) - (invoice.TaxAmount ?? 0));
+            var revenue = rows.Sum(row => row.AmountValue);
             var revenueDelta = revenue - previousRevenue;
             var completedJobs = activeInvoices.Count(invoice => string.Equals(invoice.InvoiceStatus, "Paid", StringComparison.OrdinalIgnoreCase));
             var periodPayments = payments.Where(payment => payment.PaidUtc >= start && payment.PaidUtc < endExclusive && (payment.Amount ?? 0) > 0).ToList();
@@ -5776,7 +5789,7 @@ namespace Backyard_Mech.Controllers
                 EndDate = end,
                 Metrics = new[]
                 {
-                    new ReportMetricCard { Title = "Total Revenue", Value = FormatMoney(revenue), Badge = revenueDelta >= 0 ? "Up" : "Down", BadgeTone = revenueDelta >= 0 ? "green" : "red" },
+                    new ReportMetricCard { Title = "Sales Revenue Excluding HST", Value = FormatMoney(revenue), Badge = revenueDelta >= 0 ? "Up" : "Down", BadgeTone = revenueDelta >= 0 ? "green" : "red" },
                     new ReportMetricCard { Title = "Average Ticket", Value = FormatMoney(invoices.Count == 0 ? 0 : revenue / invoices.Count), Badge = "Per Invoice", BadgeTone = "blue" },
                     new ReportMetricCard { Title = "Jobs Completed", Value = completedJobs.ToString("N0"), Badge = $"{((decimal)completedJobs / daysInPeriod):N1} Daily Avg", BadgeTone = "yellow" },
                     new ReportMetricCard { Title = "Revenue vs Last Period", Value = $"{(revenueDelta >= 0 ? "+" : "-")}{FormatMoney(Math.Abs(revenueDelta))}", Badge = revenueDelta >= 0 ? "Up" : "Down", BadgeTone = revenueDelta >= 0 ? "green" : "red" },
@@ -5786,7 +5799,14 @@ namespace Backyard_Mech.Controllers
                     new ReportMetricCard { Title = "Service Revenue", Value = FormatMoney(serviceRevenue), Badge = "Labour lines", BadgeTone = "blue" },
                     new ReportMetricCard { Title = "Parts Revenue", Value = FormatMoney(partsRevenue), Badge = "Part lines", BadgeTone = "blue" },
                     new ReportMetricCard { Title = "Unclassified Revenue", Value = FormatMoney(unclassifiedRevenue), Badge = "Invoices without line details", BadgeTone = unclassifiedRevenue > 0 ? "yellow" : "green" },
-                    new ReportMetricCard { Title = "Tax Collected / Billed", Value = FormatMoney(activeInvoices.Sum(invoice => invoice.TaxAmount ?? 0)), Badge = "Invoice tax", BadgeTone = "gray" },
+                    new ReportMetricCard { Title = "HST Charged", Value = FormatMoney(activeInvoices.Sum(invoice => invoice.TaxAmount ?? 0)), Badge = "Finalized invoices, including unpaid", BadgeTone = "gray" },
+                    new ReportMetricCard { Title = "HST Collected", Value = FormatMoney(taxPayments.Sum(payment => {
+                        if (!taxPaymentInvoices.TryGetValue(payment.InvoiceId!.Value, out var paidInvoice)) return 0;
+                        var gross = paidInvoice.TotalAmount ?? paidInvoice.Total ?? 0;
+                        return gross > 0 ? Math.Round((payment.Amount ?? 0) * (paidInvoice.TaxAmount ?? 0) / gross, 2, MidpointRounding.AwayFromZero) : 0;
+                    })), Badge = "Payments received in period", BadgeTone = "gray" },
+                    new ReportMetricCard { Title = "HST Adjustments and Refunds", Value = FormatMoney(taxAdjustments.Sum(a => a.AdjustmentType == "Debit" ? a.TaxAmount ?? 0 : -(a.TaxAmount ?? 0))), Badge = "Net change at original invoice rate", BadgeTone = "gray" },
+                    new ReportMetricCard { Title = "Total Invoiced Including HST", Value = FormatMoney(activeInvoices.Sum(invoice => invoice.TotalAmount ?? invoice.Total ?? 0)), Badge = "Finalized invoices", BadgeTone = "gray" },
                     new ReportMetricCard { Title = "Discount Credits", Value = FormatMoney(discountTotal), Badge = "Reason marked discount", BadgeTone = "gray" },
                     new ReportMetricCard { Title = "Refund-tagged Credits", Value = FormatMoney(refundCredits), Badge = "Adjustment only; no cash refund ledger", BadgeTone = "gray" },
                     new ReportMetricCard { Title = "Voids", Value = (voidedInvoiceCount + voidedPaymentCount).ToString("N0"), Badge = $"{voidedInvoiceCount} invoices · {voidedPaymentCount} payments", BadgeTone = "red" }

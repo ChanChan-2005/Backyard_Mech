@@ -16,6 +16,7 @@ public sealed class MasterDataForm
     [Range(typeof(decimal), "0", "100")] public decimal Percent { get; set; }
     public DateTime? Start { get; set; }
     public DateTime? End { get; set; }
+    [RegularExpression("NL")] public string ProvinceCode { get; set; } = "NL";
     [StringLength(120)] public string? ContactFirstName { get; set; }
     [StringLength(120)] public string? ContactMiddleName { get; set; }
     [StringLength(120)] public string? ContactLastName { get; set; }

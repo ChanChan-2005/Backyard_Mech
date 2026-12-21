@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Backyard_Mech.Models;
+using Backyard_Mech.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -182,19 +183,42 @@ public partial class OwnerController
 
     private async Task<IActionResult> TaxMasterPage()
     {
-        var now=DateTime.UtcNow;var rows=await _dbContext.TaxRates.AsNoTracking().OrderByDescending(x=>x.EffectiveFrom).ToListAsync();
-        return await MasterPage(new MasterDataPage {Mode="tax",Title="Tax Rates",EditAction=nameof(UpdateTax),
-            Headers=new[]{"Tax Name","Rate","Effectivity Date"},Rows=rows.Select(x=>new MasterRow(new MasterDataForm {Id=x.TaxRateId,Expected=MasterStamp(x),Name=x.Description??"",Percent=(x.Rate??0)*100,Start=x.EffectiveFrom,End=x.EffectiveTo},
-                !x.EffectiveTo.HasValue||x.EffectiveTo>now,x.EffectiveTo<=now?"Inactive":x.EffectiveFrom>now?"Scheduled":"Active",
-                new[]{x.Description??"",((x.Rate??0)*100).ToString("0.##")+"%",x.EffectiveFrom?.ToString("MMM dd, yyyy")??"Not set"})).ToList()});
+        var now=GarageNow();var rows=await _dbContext.TaxRates.AsNoTracking().OrderByDescending(x=>x.EffectiveFrom).ToListAsync();
+        var settings=await _dbContext.GarageSettings.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==1);
+        ViewData["TaxRegistrationConfirmed"]=settings?.GstHstRegistrationConfirmed == true;
+        var page=new MasterDataPage {Mode="tax",Title="Tax Rates",CreateAction=nameof(CreateTax),EditAction=nameof(UpdateTax),
+            Headers=new[]{"Tax Name","Province","Rate","Effective From","Effective To"},Rows=rows.Select(x=>new MasterRow(new MasterDataForm {Id=x.TaxRateId,Expected=MasterStamp(x),Name=x.TaxName??x.Description??"",ProvinceCode=x.ProvinceCode,Percent=(x.Rate??0)*100,Start=x.EffectiveFrom,End=x.EffectiveTo},
+                x.EffectiveFrom<=now && (!x.EffectiveTo.HasValue||x.EffectiveTo>=now),x.EffectiveTo<now?"Expired":x.EffectiveFrom>now?"Scheduled":"Active",
+                new[]{x.TaxName??x.Description??"",x.ProvinceCode,((x.Rate??0)*100).ToString("0.##")+"%",x.EffectiveFrom?.ToString("MMM dd, yyyy")??"Not set",x.EffectiveTo?.ToString("MMM dd, yyyy")??"Open"})).ToList()};
+        var result=await MasterPage(page);
+        page.CanCreate &= CanManageTax(); page.CanEdit &= CanManageTax();
+        return result;
     }
+    private bool CanManageTax() => CanadianTaxService.CanManageTax(HttpContext.Session.GetString("UserRole"));
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateTax(MasterDataForm f) {f.Id=0;return SaveTax(f);}
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> UpdateTax(MasterDataForm f) {if(f.Id<=0)ModelState.AddModelError("Id","Select a tax rate.");return SaveTax(f);}
     private Task<IActionResult> SaveTax(MasterDataForm f) => SaveWorkflow(async () => {
-        Require(f.Id>0,"The tax rate must be edited from the existing HST record.");
-        Require(f.Start.HasValue,"Enter the effectivity date."); Require(f.Percent==Math.Round(f.Percent,2),"Use at most two decimal places for the percentage.");
-        var row=await _dbContext.TaxRates.FindAsync(f.Id);Require(row is not null,"Tax rate not found.");CheckMaster(row!,f.Expected);
-        var before=new {row!.Description,row.Rate,row.EffectiveFrom,row.EffectiveTo};
-        row.Description="Harmonized Sales Tax";row.Rate=f.Percent/100m;row.EffectiveFrom=f.Start!.Value.Date;
-        await _dbContext.SaveChangesAsync();WorkflowAudit("TaxRate",row.TaxRateId,"Edit",new {Before=before,After=row});return RedirectToAction(nameof(SettingsTax));
+        Require(CanManageTax(),"Only the owner or an administrator may manage tax.");
+        Require(f.Start.HasValue && f.Start.Value.Date>=GarageNow().Date,"Set a current or future effective date.");
+        Require(f.End is null || f.End.Value.Date>=f.Start.Value.Date,"Effective To must be after Effective From.");
+        Require(f.Percent>=0 && f.Percent<=100 && f.Percent==Math.Round(f.Percent,2),"Use a percentage from 0 to 100 with at most two decimal places.");
+        Require(f.ProvinceCode=="NL" && f.Name.Trim()=="HST","This garage uses NL HST.");
+        var from=f.Start!.Value.Date;var to=f.End?.Date.AddDays(1).AddTicks(-1);
+        var row=f.Id==0?null:await _dbContext.TaxRates.FindAsync(f.Id);
+        if(f.Id>0){Require(row is not null,"Tax rate not found.");CheckMaster(row!,f.Expected);
+            Require(row!.EffectiveFrom<from && (!row.EffectiveTo.HasValue || row.EffectiveTo>=from),"A replacement rate must start after the selected record begins and within its effective period.");
+            row.EffectiveTo=from.AddTicks(-1);}
+        var others=await _dbContext.TaxRates.AsNoTracking().Where(x=>x.ProvinceCode=="NL" && x.TaxRateId!=f.Id).ToListAsync();
+        Require(!others.Any(x=>CanadianTaxService.Overlaps(from,to,x.EffectiveFrom??DateTime.MinValue,x.EffectiveTo)),"Tax effective dates overlap an existing rate.");
+        var next=new TaxRate{TaxName="HST",Description="HST",ProvinceCode="NL",Rate=f.Percent/100m,EffectiveFrom=from,EffectiveTo=to};
+        _dbContext.TaxRates.Add(next);
+        await _dbContext.SaveChangesAsync();WorkflowAudit("TaxRate",next.TaxRateId,"Create effective rate",new {PreviousId=f.Id,next.Rate,next.EffectiveFrom,next.EffectiveTo});return RedirectToAction(nameof(SettingsTax));
+    },nameof(SettingsTax));
+    [HttpPost,ValidateAntiForgeryToken] public Task<IActionResult> SetTaxRegistration(bool confirmed) => SaveWorkflow(async ()=>{
+        Require(CanManageTax(),"Only the owner or an administrator may confirm registration.");
+        var settings=await _dbContext.GarageSettings.FindAsync(1);Require(settings is not null,"Garage settings are missing.");
+        var before=settings!.GstHstRegistrationConfirmed;settings.GstHstRegistrationConfirmed=confirmed;
+        WorkflowAudit("TaxRegistration",1,"Set GST/HST registration confirmation",new{Before=before,After=confirmed});
+        return RedirectToAction(nameof(SettingsTax));
     },nameof(SettingsTax));
 }

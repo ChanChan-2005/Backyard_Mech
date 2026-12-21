@@ -21,7 +21,7 @@
         <div class="repair-table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Qty / hours</th><th>Price / rate</th><th>Total</th></tr></thead><tbody>
         @foreach(var line in Model.Lines) { <tr><td>@line.LineType</td><td>@line.Description</td><td>@line.Quantity</td><td>@CurrencyDisplay.Cad(line.UnitPrice)</td><td>@CurrencyDisplay.Cad(line.LineTotal)</td></tr> }
         </tbody></table></div>
-        <p>Subtotal: @CurrencyDisplay.Cad(Model.Revision.Subtotal) | Tax: @CurrencyDisplay.Cad(Model.Revision.TaxAmount)</p><p class="repair-total">Total: @CurrencyDisplay.Cad(Model.Revision.Total)</p>
+        <p>Subtotal: @CurrencyDisplay.Cad(Model.Revision.Subtotal) | Discounts: @CurrencyDisplay.Cad(0) | HST (@((Model.Revision.AppliedTaxRate ?? 0).ToString("P2"))): @CurrencyDisplay.Cad(Model.Revision.TaxAmount)</p><p class="repair-total">Total: @CurrencyDisplay.Cad(Model.Revision.Total)</p>
         @if ((Model.Revision.EstimateStatus is "Draft" or "Pending") && CanAction("CreateCustomerApprovalLink")) {
             <form method="post" asp-action="CreateCustomerApprovalLink" class="repair-actions">
                 @Html.AntiForgeryToken()<input type="hidden" name="Id" value="@Model.Estimate.EstimateId" />

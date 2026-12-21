@@ -11,6 +11,40 @@ namespace Backyard_Mech.Data
             await dbContext.Database.EnsureCreatedAsync();
             await EnsureBusinessSchemaAsync(dbContext);
             await dbContext.Database.ExecuteSqlRawAsync("""
+                IF COL_LENGTH(N'dbo.TaxRate', N'ProvinceCode') IS NULL
+                    ALTER TABLE dbo.TaxRate ADD ProvinceCode nvarchar(2) NOT NULL CONSTRAINT DF_TaxRate_ProvinceCode DEFAULT (N'NL') WITH VALUES;
+                IF COL_LENGTH(N'dbo.TaxRate', N'TaxName') IS NULL ALTER TABLE dbo.TaxRate ADD TaxName nvarchar(160) NULL;
+                UPDATE dbo.TaxRate SET TaxName = CASE WHEN Description LIKE N'%Harmonized Sales Tax%' OR Description IS NULL THEN N'HST' ELSE Description END
+                WHERE TaxName IS NULL;
+                IF COL_LENGTH(N'dbo.EstimateRevision', N'AppliedTaxRate') IS NULL ALTER TABLE dbo.EstimateRevision ADD AppliedTaxRate decimal(6,4) NULL;
+                IF COL_LENGTH(N'dbo.Invoice', N'AppliedTaxRateId') IS NULL ALTER TABLE dbo.Invoice ADD AppliedTaxRateId int NULL;
+                IF COL_LENGTH(N'dbo.Invoice', N'AppliedTaxName') IS NULL ALTER TABLE dbo.Invoice ADD AppliedTaxName nvarchar(160) NULL;
+                IF COL_LENGTH(N'dbo.Invoice', N'AppliedTaxRate') IS NULL ALTER TABLE dbo.Invoice ADD AppliedTaxRate decimal(6,4) NULL;
+                IF COL_LENGTH(N'dbo.Invoice', N'TaxableAmount') IS NULL ALTER TABLE dbo.Invoice ADD TaxableAmount decimal(18,2) NULL;
+                IF COL_LENGTH(N'dbo.Invoice', N'DiscountAmount') IS NULL ALTER TABLE dbo.Invoice ADD DiscountAmount decimal(18,2) NOT NULL CONSTRAINT DF_Invoice_DiscountAmount DEFAULT (0) WITH VALUES;
+                IF COL_LENGTH(N'dbo.Invoice', N'TotalAmount') IS NULL ALTER TABLE dbo.Invoice ADD TotalAmount decimal(18,2) NULL;
+                IF COL_LENGTH(N'dbo.InvoiceAdjustment', N'TaxAmount') IS NULL ALTER TABLE dbo.InvoiceAdjustment ADD TaxAmount decimal(18,2) NULL;
+                IF COL_LENGTH(N'dbo.InvoiceAdjustment', N'NetAmount') IS NULL ALTER TABLE dbo.InvoiceAdjustment ADD NetAmount decimal(18,2) NULL;
+                IF OBJECT_ID(N'dbo.GarageSettings', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.GarageSettings', N'GstHstRegistrationConfirmed') IS NULL
+                    ALTER TABLE dbo.GarageSettings ADD GstHstRegistrationConfirmed bit NOT NULL CONSTRAINT DF_GarageSettings_GstHstRegistrationConfirmed DEFAULT (0) WITH VALUES;
+                UPDATE i SET AppliedTaxRateId = i.TaxRateId, AppliedTaxName = COALESCE(t.TaxName,t.Description),
+                    AppliedTaxRate = CASE WHEN i.Subtotal > 0 AND i.TaxAmount BETWEEN 0 AND i.Subtotal
+                        THEN ROUND(i.TaxAmount / i.Subtotal, 4) ELSE t.Rate END,
+                    TaxableAmount = i.Subtotal, TotalAmount = COALESCE(i.Subtotal,0) + COALESCE(i.TaxAmount,0)
+                FROM dbo.Invoice i LEFT JOIN dbo.TaxRate t ON t.TaxRateId = i.TaxRateId
+                WHERE i.AppliedTaxRate IS NULL;
+                UPDATE a SET TaxAmount = ROUND(a.Amount * COALESCE(i.AppliedTaxRate,0) / (1 + COALESCE(i.AppliedTaxRate,0)), 2),
+                    NetAmount = a.Amount - ROUND(a.Amount * COALESCE(i.AppliedTaxRate,0) / (1 + COALESCE(i.AppliedTaxRate,0)), 2)
+                FROM dbo.InvoiceAdjustment a JOIN dbo.Invoice i ON i.InvoiceId = a.InvoiceId
+                WHERE a.TaxAmount IS NULL AND a.Amount IS NOT NULL;
+                UPDATE r SET AppliedTaxRate = t.Rate FROM dbo.EstimateRevision r
+                CROSS APPLY (SELECT TOP (1) Rate FROM dbo.TaxRate WHERE ProvinceCode = N'NL'
+                    AND (EffectiveFrom IS NULL OR EffectiveFrom <= r.CreatedUtc)
+                    AND (EffectiveTo IS NULL OR EffectiveTo >= r.CreatedUtc) ORDER BY EffectiveFrom DESC) t
+                WHERE r.AppliedTaxRate IS NULL AND r.Subtotal > 0 AND r.TaxAmount > 0
+                    AND ROUND(r.Subtotal * t.Rate, 2) = r.TaxAmount;
+                """);
+            await dbContext.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.StripeCheckoutAttempt', N'U') IS NULL
                 BEGIN
                     CREATE TABLE dbo.StripeCheckoutAttempt (
@@ -39,7 +73,7 @@ namespace Backyard_Mech.Data
             await EnsureVehicleValidationSchemaAsync(dbContext);
             await EnsureWorkOrderRatingsSchemaAsync(dbContext);
             await BackfillLegacyCustomerAddressesAsync(dbContext);
-            await dbContext.Database.ExecuteSqlRawAsync("IF NOT EXISTS (SELECT 1 FROM dbo.TaxRate) INSERT INTO dbo.TaxRate (Description, Rate, EffectiveFrom, EffectiveTo) VALUES (N'Harmonized Sales Tax', 0.15, '2026-07-01T00:00:00', NULL);");
+            await dbContext.Database.ExecuteSqlRawAsync("IF NOT EXISTS (SELECT 1 FROM dbo.TaxRate) INSERT INTO dbo.TaxRate (TaxName, Description, ProvinceCode, Rate, EffectiveFrom, EffectiveTo) VALUES (N'HST', N'HST', N'NL', 0.15, '2016-07-01T00:00:00', NULL);");
             await dbContext.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.InvoiceNumberCounter', N'U') IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM dbo.InvoiceNumberCounter WHERE InvoiceNumberCounterId = 1)
@@ -67,7 +101,8 @@ namespace Backyard_Mech.Data
                         ValuesJson nvarchar(max) NOT NULL,
                         Logo varbinary(max) NULL,
                         LogoContentType nvarchar(30) NULL,
-                        Revision uniqueidentifier NOT NULL
+                        Revision uniqueidentifier NOT NULL,
+                        GstHstRegistrationConfirmed bit NOT NULL CONSTRAINT DF_GarageSettings_GstHstRegistrationConfirmed DEFAULT (0)
                     );
                 IF NOT EXISTS (SELECT 1 FROM dbo.GarageSettings WHERE Id = 1)
                     INSERT dbo.GarageSettings (Id, ValuesJson, Revision) VALUES (1, N'{{}}', NEWID());

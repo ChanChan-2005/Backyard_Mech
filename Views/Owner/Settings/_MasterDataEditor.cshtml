@@ -9,7 +9,7 @@
     <input type="hidden" name="Id" value="@f.Id" /><input type="hidden" name="Expected" value="@f.Expected" /><input type="hidden" name="Kind" value="@(page.Kind)" />
     <header class="master-toolbar"><h2>@title @noun</h2><button type="button" data-master-close aria-label="Close">&#215;</button></header>
     <fieldset disabled="@Model.ReadOnly" class="master-fields">
-        <label class="master-wide"><span>@noun Name <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Name" value="@(page.Mode=="tax"?"Harmonized Sales Tax":f.Name)" required maxlength="@(page.Mode=="categories"?120:160)" placeholder="@(page.Mode=="suppliers"?"e.g., Northside Auto Supply":page.Mode=="services"?"e.g., Brake inspection":null)" readonly="@(page.Mode=="tax")" />@if(page.Mode=="services"){<small class="master-field-hint">Use a short, recognizable name for the service.</small>}</label>
+        <label class="master-wide"><span>@noun Name <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Name" value="@(page.Mode=="tax"?"HST":f.Name)" required maxlength="@(page.Mode=="categories"?120:160)" placeholder="@(page.Mode=="suppliers"?"e.g., Northside Auto Supply":page.Mode=="services"?"e.g., Brake inspection":null)" readonly="@(page.Mode=="tax")" />@if(page.Mode=="services"){<small class="master-field-hint">Use a short, recognizable name for the service.</small>}</label>
         @if(page.Mode=="suppliers") {
             <label>Contact First Name<input name="ContactFirstName" value="@f.ContactFirstName" maxlength="120" placeholder="e.g., Alex" /><small class="master-field-hint">Primary contact's first name.</small></label>
             <label>Contact Middle Name<input name="ContactMiddleName" value="@f.ContactMiddleName" maxlength="120" placeholder="Optional" /><small class="master-field-hint">Optional middle name or initial.</small></label>
@@ -48,8 +48,11 @@
             <label>Estimated Hours *<input name="Hours" type="number" min="0" max="9999.99" step="0.01" value="@f.Hours.ToString(System.Globalization.CultureInfo.InvariantCulture)" required /> <small class="master-field-hint">Typical time needed to complete this service.</small></label>
         }
         @if(page.Mode=="tax") {
+            <label>Province<input name="ProvinceCode" value="NL" readonly /></label>
             <label><span>Rate (%) <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Percent" type="number" min="0" max="100" step="0.01" value="@f.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture)" required /></label>
-            <label><span>Effectivity Date <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Start" type="date" value="@f.Start?.ToString("yyyy-MM-dd")" required /></label>
+            <label><span>Effective From <span class="modal-required-indicator" aria-hidden="true">*</span></span><input name="Start" type="date" value="@f.Start?.ToString("yyyy-MM-dd")" required /></label>
+            <label>Effective To<input name="End" type="date" value="@f.End?.ToString("yyyy-MM-dd")" /></label>
+            @if(f.Id>0){<small class="master-wide">Saving creates a new rate record and closes the selected rate at the new start date.</small>}
         }
     </fieldset>
     <footer><button type="button" data-master-close>@(Model.ReadOnly?"Close":"Cancel")</button>@if(!Model.ReadOnly){<button type="submit" class="master-primary">Save @noun</button>}</footer>

@@ -11,6 +11,7 @@ public sealed class GarageSettings
     public byte[]? Logo { get; set; }
     public string? LogoContentType { get; set; }
     public Guid Revision { get; set; } = Guid.NewGuid();
+    public bool GstHstRegistrationConfirmed { get; set; }
 }
 
 public class GeneralSettingsValues : IValidatableObject
