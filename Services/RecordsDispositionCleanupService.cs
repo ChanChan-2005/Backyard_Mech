@@ -2,23 +2,29 @@ namespace Backyard_Mech.Services
 {
     public sealed class RecordsDispositionCleanupService : BackgroundService
     {
-        private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(1);
+        private static readonly TimeSpan DefaultCleanupInterval = TimeSpan.FromMinutes(5);
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<RecordsDispositionCleanupService> _logger;
+        private readonly TimeSpan _cleanupInterval;
 
         public RecordsDispositionCleanupService(
             IServiceScopeFactory scopeFactory,
-            ILogger<RecordsDispositionCleanupService> logger)
+            ILogger<RecordsDispositionCleanupService> logger,
+            IConfiguration configuration)
         {
             _scopeFactory = scopeFactory;
             _logger = logger;
+            var configuredSeconds = configuration.GetValue<int?>("RecordsDispositionCleanup:IntervalSeconds");
+            _cleanupInterval = configuredSeconds is >= 1 and <= 3600
+                ? TimeSpan.FromSeconds(configuredSeconds.Value)
+                : DefaultCleanupInterval;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             await RunCleanupAsync(stoppingToken);
 
-            using var timer = new PeriodicTimer(CleanupInterval);
+            using var timer = new PeriodicTimer(_cleanupInterval);
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 await RunCleanupAsync(stoppingToken);

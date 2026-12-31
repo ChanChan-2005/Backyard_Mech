@@ -1,6 +1,10 @@
 using Backyard_Mech.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text.Json;
 
 namespace Backyard_Mech.Controllers;
@@ -40,14 +44,25 @@ public partial class OwnerController
         {
             if (upload.Length > 5 * 1024 * 1024)
                 ModelState.AddModelError(nameof(form.LogoUpload), "Choose a PNG or JPG image up to 5 MB.");
+            else if (!OperatingSystem.IsWindows())
+                ModelState.AddModelError(nameof(form.LogoUpload), "Logo image processing is available on the Windows host only.");
             else
             {
-                using var buffer = new MemoryStream();
-                await upload.CopyToAsync(buffer);
-                logo = buffer.ToArray();
-                if (logo.Length >= 8 && logo.Take(8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10})) logoType = "image/png";
-                else if (logo.Length >= 3 && logo[0] == 255 && logo[1] == 216 && logo[2] == 255) logoType = "image/jpeg";
-                else ModelState.AddModelError(nameof(form.LogoUpload), "Choose a PNG or JPG image.");
+                try
+                {
+                    using var input = new MemoryStream();
+                    await upload.CopyToAsync(input);
+                    if (!TryNormalizeLogo(input.ToArray(), out logo, out logoType, out var logoError))
+                    {
+                        logo = null;
+                        logoType = null;
+                        ModelState.AddModelError(nameof(form.LogoUpload), logoError!);
+                    }
+                }
+                catch (IOException)
+                {
+                    ModelState.AddModelError(nameof(form.LogoUpload), "The image could not be read. Choose a valid PNG or JPG image.");
+                }
             }
         }
         if (!ModelState.IsValid) return View("Settings", form);
@@ -64,5 +79,54 @@ public partial class OwnerController
         TempData["OwnerMessage"] = "General settings saved.";
         TempData["OwnerMessageTone"] = "success";
         return RedirectToAction(nameof(Settings));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool TryNormalizeLogo(byte[] bytes, out byte[]? normalizedBytes, out string? contentType, out string? error)
+    {
+        normalizedBytes = null;
+        contentType = null;
+        error = "The image is incomplete or invalid. Choose a valid PNG or JPG image.";
+        try
+        {
+            using var input = new MemoryStream(bytes, writable: false);
+            using var decoded = Image.FromStream(input, useEmbeddedColorManagement: false, validateImageData: true);
+            var isPng = decoded.RawFormat.Guid == ImageFormat.Png.Guid;
+            var isJpeg = decoded.RawFormat.Guid == ImageFormat.Jpeg.Guid;
+            if ((!isPng && !isJpeg) || decoded.Width is < 1 or > 10000 || decoded.Height is < 1 or > 10000 ||
+                (long)decoded.Width * decoded.Height > 20_000_000)
+            {
+                error = "Choose a valid PNG or JPG image no larger than 10,000 x 10,000 pixels.";
+                return false;
+            }
+
+            using var image = new Bitmap(decoded.Width, decoded.Height, PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(image))
+                graphics.DrawImage(decoded, 0, 0, decoded.Width, decoded.Height);
+            using var encoded = new MemoryStream();
+            if (isPng)
+            {
+                image.Save(encoded, ImageFormat.Png);
+                contentType = "image/png";
+            }
+            else
+            {
+                image.Save(encoded, ImageFormat.Jpeg);
+                contentType = "image/jpeg";
+            }
+            if (encoded.Length > 5 * 1024 * 1024)
+            {
+                error = "The processed logo is larger than 5 MB.";
+                contentType = null;
+                return false;
+            }
+            normalizedBytes = encoded.ToArray();
+            error = null;
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or ExternalException or OutOfMemoryException)
+        {
+            return false;
+        }
     }
 }

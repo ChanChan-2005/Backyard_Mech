@@ -8,7 +8,7 @@
     var paymentsEditable = open && !Model.PaymentsLocked && !Model.StripeCheckoutPending;
     var isPartsPos = Model.Invoice.WorkOrderId is null && Model.Lines.Any(line => line.SourceType == "POS Part");
 }
-<div class="repair-page" data-auto-dialog="@Model.OpenModal">
+<div class="repair-page invoice-details" data-auto-dialog="@Model.OpenModal">
 <nav class="repair-toolbar"><a class="app-action-link" href="/Owner/InvoiceRegistry">Invoice Registry</a><div class="repair-actions">
     <button type="button" data-print-invoice>Print</button>
     @if(Model.Payments.Any(payment => payment.Amount > 0)) { <a class="repair-button" asp-action="InvoicePaymentReceipt" asp-route-id="@Model.Payments.Where(payment => payment.Amount > 0).OrderByDescending(payment => payment.PaidUtc).First().PaymentId">View E-Receipt</a> }

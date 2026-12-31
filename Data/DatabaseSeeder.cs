@@ -14,8 +14,6 @@ namespace Backyard_Mech.Data
                 IF COL_LENGTH(N'dbo.TaxRate', N'ProvinceCode') IS NULL
                     ALTER TABLE dbo.TaxRate ADD ProvinceCode nvarchar(2) NOT NULL CONSTRAINT DF_TaxRate_ProvinceCode DEFAULT (N'NL') WITH VALUES;
                 IF COL_LENGTH(N'dbo.TaxRate', N'TaxName') IS NULL ALTER TABLE dbo.TaxRate ADD TaxName nvarchar(160) NULL;
-                UPDATE dbo.TaxRate SET TaxName = CASE WHEN Description LIKE N'%Harmonized Sales Tax%' OR Description IS NULL THEN N'HST' ELSE Description END
-                WHERE TaxName IS NULL;
                 IF COL_LENGTH(N'dbo.EstimateRevision', N'AppliedTaxRate') IS NULL ALTER TABLE dbo.EstimateRevision ADD AppliedTaxRate decimal(6,4) NULL;
                 IF COL_LENGTH(N'dbo.Invoice', N'AppliedTaxRateId') IS NULL ALTER TABLE dbo.Invoice ADD AppliedTaxRateId int NULL;
                 IF COL_LENGTH(N'dbo.Invoice', N'AppliedTaxName') IS NULL ALTER TABLE dbo.Invoice ADD AppliedTaxName nvarchar(160) NULL;
@@ -27,6 +25,11 @@ namespace Backyard_Mech.Data
                 IF COL_LENGTH(N'dbo.InvoiceAdjustment', N'NetAmount') IS NULL ALTER TABLE dbo.InvoiceAdjustment ADD NetAmount decimal(18,2) NULL;
                 IF OBJECT_ID(N'dbo.GarageSettings', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.GarageSettings', N'GstHstRegistrationConfirmed') IS NULL
                     ALTER TABLE dbo.GarageSettings ADD GstHstRegistrationConfirmed bit NOT NULL CONSTRAINT DF_GarageSettings_GstHstRegistrationConfirmed DEFAULT (0) WITH VALUES;
+                """);
+            // SQL Server resolves column references at batch compilation, before ALTER TABLE runs.
+            await dbContext.Database.ExecuteSqlRawAsync("""
+                UPDATE dbo.TaxRate SET TaxName = CASE WHEN Description LIKE N'%Harmonized Sales Tax%' OR Description IS NULL THEN N'HST' ELSE Description END
+                WHERE TaxName IS NULL;
                 UPDATE i SET AppliedTaxRateId = i.TaxRateId, AppliedTaxName = COALESCE(t.TaxName,t.Description),
                     AppliedTaxRate = CASE WHEN i.Subtotal > 0 AND i.TaxAmount BETWEEN 0 AND i.Subtotal
                         THEN ROUND(i.TaxAmount / i.Subtotal, 4) ELSE t.Rate END,
@@ -105,7 +108,8 @@ namespace Backyard_Mech.Data
                         GstHstRegistrationConfirmed bit NOT NULL CONSTRAINT DF_GarageSettings_GstHstRegistrationConfirmed DEFAULT (0)
                     );
                 IF NOT EXISTS (SELECT 1 FROM dbo.GarageSettings WHERE Id = 1)
-                    INSERT dbo.GarageSettings (Id, ValuesJson, Revision) VALUES (1, N'{{}}', NEWID());
+                    INSERT dbo.GarageSettings (Id, ValuesJson, Revision, GstHstRegistrationConfirmed)
+                    VALUES (1, N'{{}}', NEWID(), 0);
                 """);
             await dbContext.Database.ExecuteSqlRawAsync("""
                 IF OBJECT_ID(N'dbo.EmailDelivery', N'U') IS NULL

@@ -58,4 +58,15 @@
   .invoice-payment-receipt, .invoice-payment-receipt .invoice-receipt-paper { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
   .invoice-payment-receipt { color: #000 !important; font-size: 10pt; }
   .invoice-receipt-line { break-inside: avoid; }
+  body.app-shell-body:has(.invoice-details, .invoice-payment-receipt),
+  body:has(.invoice-details, .invoice-payment-receipt) :is(.app-shell, .app-main, .dashboard-content, .repair-page, .repair-table-wrap, .invoice-receipt-lines) {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  :is(.invoice-details, .invoice-payment-receipt) .repair-section { break-inside: auto; }
+  .invoice-details tr { break-inside: avoid; }
+  .invoice-details tr[data-pagination-hidden] { display: table-row !important; }
+  .invoice-details .app-table-pagination-footer { display: none !important; }
 }

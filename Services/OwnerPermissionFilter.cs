@@ -137,6 +137,7 @@ namespace Backyard_Mech.Services
                 "ServiceCatalog" => ("Services", "View"),
                 "CreateService" => ("Services", "Create"),
                 "UpdateService" or "SetServiceState" => ("Services", "Edit"),
+                "DeleteService" => ("Services", "Delete"),
                 "SettingsCategories" => ("Settings", "View"),
                 "CreateCategory" => ("Settings", "Create"),
                 "UpdateCategory" or "SetCategoryState" or "UpdateTax" or "SetTaxRegistration" => ("Settings", "Edit"),
@@ -180,7 +181,7 @@ namespace Backyard_Mech.Services
 
                 "BayManagement" or "BayDetails" => ("Bays", "View"),
                 "AddBay" => ("Bays", "Create"),
-                "EditBay" or "SetBayMaintenance" => ("Bays", "Edit"),
+                "EditBay" or "SetBayMaintenance" or "CompleteBayMaintenance" => ("Bays", "Edit"),
                 "ArchiveBay" or "DeleteBay" => ("Bays", "Delete"),
 
                 "PartsManagement" or "PartDetails" or "PartAuditLog" or "SparesAllocation" => ("Inventory", "View"),
@@ -265,6 +266,8 @@ namespace Backyard_Mech.Services
         public static bool IsSupportedPermission(string module, string action)
         {
             return SupportedPermissionCodes.Contains(PermissionService.BuildPermissionCode(module, action))
+                || SubTabPermissionCatalog.ByActionName(action) is { } tab
+                    && tab.PermissionModule.Equals(module, StringComparison.OrdinalIgnoreCase)
                 || DetailedActions.Any(item => item.Module.Equals(module, StringComparison.OrdinalIgnoreCase)
                     && item.Name.Equals(action, StringComparison.OrdinalIgnoreCase));
         }

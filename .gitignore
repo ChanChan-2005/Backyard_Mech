@@ -425,6 +425,9 @@ autom4te.cache/
 tarballs/
 test-results/
 
+# Local QA scratch scripts, logs, renders and disposable test output
+tmp/
+
 # content below from: https://github.com/github/gitignore/blob/main/Global/macOS.gitignore
 # General
 .DS_Store

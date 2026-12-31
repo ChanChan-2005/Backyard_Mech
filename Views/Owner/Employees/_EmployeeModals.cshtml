@@ -152,18 +152,3 @@
         </form>
     </section>
 </div>
-<script>
-  document.querySelectorAll('[data-modal-id="add-shift"]').forEach(modal => {
-    const availability = modal.querySelector('[data-shift-availability]');
-    const timeFields = [...modal.querySelectorAll('.shift-time-fields input')];
-    const updateTimeFields = () => {
-      const isWorkingDay = availability.value === 'true';
-      timeFields.forEach(input => {
-        input.disabled = !isWorkingDay;
-        input.required = isWorkingDay && (input.name === 'StartTime' || input.name === 'EndTime');
-      });
-    };
-    availability.addEventListener('change', updateTimeFields);
-    updateTimeFields();
-  });
-</script>

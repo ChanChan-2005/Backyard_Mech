@@ -1,4 +1,5 @@
 @model ToolTrackingViewModel
+@inject Backyard_Mech.Services.PermissionService Permissions
 @{
     Layout = "_AppLayout";
     ViewData["Title"] = "Tools Tracking";
@@ -9,6 +10,8 @@
 
     var pageModel = Model ?? new ToolTrackingViewModel();
     var tools = pageModel.Tools;
+    var permissionCodes = await Permissions.GetPermissionCodesAsync(Context.Session.GetString("UserRole"));
+    var canAddTool = Backyard_Mech.Services.OwnerPermissionCatalog.CanAccessAction(permissionCodes, "AddTool");
     var calibrationFocus = string.Equals(Context.Request.Query["notification"], "calibration-overdue", StringComparison.OrdinalIgnoreCase);
     var filteredTools = tools.Where(tool =>
         (!pageModel.SelectedCategoryId.HasValue || tool.ToolCategoryId == pageModel.SelectedCategoryId.Value) &&
@@ -18,7 +21,10 @@
 }
 
 @section TopbarActions {
-    <button class="tools-button-blue" type="button" data-tools-modal="add-tool">+ Add Tool</button>
+    @if (canAddTool)
+    {
+        <button class="tools-button-blue" type="button" data-tools-modal="add-tool">+ Add Tool</button>
+    }
 }
 
 <section class="tools-page">
@@ -163,7 +169,10 @@
     </section>
 </section>
 
-@await Html.PartialAsync("_AddToolModal", pageModel)
+@if (canAddTool)
+{
+    @await Html.PartialAsync("_AddToolModal", pageModel)
+}
 @await Html.PartialAsync("_EditToolModal", pageModel)
 @await Html.PartialAsync("_ToolTransactionsModals", pageModel)
 

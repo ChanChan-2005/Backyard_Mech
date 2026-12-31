@@ -93,6 +93,7 @@ namespace Backyard_Mech.Models
 
     public class BayUtilizationReportViewModel : ReportViewModelBase
     {
+        public decimal? AverageUtilizationPercent { get; set; }
         public IReadOnlyList<ReportMetricCard> Metrics { get; set; } = Array.Empty<ReportMetricCard>();
         public IReadOnlyList<BayUtilizationReportRow> Rows { get; set; } = Array.Empty<BayUtilizationReportRow>();
         public ReportChartData BayChart { get; set; } = new();

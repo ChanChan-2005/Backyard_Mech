@@ -6,6 +6,12 @@ public static class SubTabPermissionCatalog
     {
         public string ActionName => $"SubTab{Page}{new string(Value.Where(char.IsLetterOrDigit).ToArray())}";
         public string Code => $"subtab.{Page.ToLowerInvariant()}.{new string(Value.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant()}";
+        public string PermissionModule => Page switch
+        {
+            "PartsManagement" => "Inventory",
+            "ArchiveRecords" or "RecordsDisposition" => "Records",
+            _ => Module
+        };
     }
 
     public static readonly Tab[] Tabs =

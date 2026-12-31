@@ -28,7 +28,8 @@ public partial class OwnerController
             MechanicName = BuildEmployeeName(employee), CheckedOutUtc = DateTime.UtcNow, ConditionAtCheckout = form.ConditionAtCheckout,
             ToolIssueStatus = "Borrowed", Notes = form.Notes?.Trim() };
         _dbContext.ToolCheckouts.Add(checkout);
-        WorkflowAudit("ToolCheckout", 0, "Borrow", new { tool.Name, checkout.MechanicName, checkout.WorkOrderId, checkout.ConditionAtCheckout });
+        await _dbContext.SaveChangesAsync();
+        WorkflowAudit("ToolCheckout", checkout.ToolCheckoutId, "Borrow", new { tool.Name, checkout.MechanicName, checkout.WorkOrderId, checkout.ConditionAtCheckout });
         return RedirectToAction(nameof(ToolTracking));
     }, nameof(ToolTracking));
 
@@ -80,6 +81,13 @@ public partial class OwnerController
             .OrderByDescending(x => x.ToolMaintenanceId).FirstOrDefaultAsync();
         Require(maintenance is not null, "There is no open maintenance record for this tool.");
         Require(form.ConditionAfter is "Excellent" or "Good" or "Fair", "A damaged tool cannot be returned to service.");
+        var calibration = maintenance!.MaintenanceType?.Contains("calibration", StringComparison.OrdinalIgnoreCase) == true;
+        if (calibration)
+        {
+            Require(form.NextDueUtc.HasValue, "Enter the next calibration due date.");
+            Require(form.NextDueUtc.Value.Date > DateTime.UtcNow.Date,
+                "Choose a future next calibration due date.");
+        }
         maintenance!.PerformedUtc = DateTime.UtcNow;
         maintenance.PerformedByUserId = HttpContext.Session.GetString("UserId");
         maintenance.PerformedByName = HttpContext.Session.GetString("UserName");
@@ -88,7 +96,7 @@ public partial class OwnerController
         maintenance.Notes = string.IsNullOrWhiteSpace(maintenance.Notes) ? form.Notes.Trim() : $"{maintenance.Notes} | Completed: {form.Notes.Trim()}";
         tool!.Condition = form.ConditionAfter;
         tool.IsActive = true;
-        if (maintenance.MaintenanceType?.Contains("calibration", StringComparison.OrdinalIgnoreCase) == true)
+        if (calibration)
         {
             tool.LastCalibratedUtc = DateTime.UtcNow;
             tool.NextCalibrationDueUtc = form.NextDueUtc;

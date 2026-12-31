@@ -63,16 +63,19 @@ namespace Backyard_Mech.Models
     public class AddCustomerWithVehicleForm
     {
         public NewCustomerProfileForm Customer { get; set; } = new();
-        public VehicleFormModel Vehicle { get; set; } = new();
+        public NewVehicleDetails Vehicle { get; set; } = new();
     }
 
-    public class VehicleFormModel : IValidatableObject
+    public class VehicleFormModel : NewVehicleDetails
+    {
+        [Range(1, int.MaxValue)]
+        public int CustomerId { get; set; }
+    }
+
+    public class NewVehicleDetails : IValidatableObject
     {
         public IEnumerable<ValidationResult> Validate(ValidationContext context) =>
             Backyard_Mech.Services.VehicleInputRules.Validate(Make, Model, Year, Color, LicensePlate, VIN, Odometer);
-
-        [Range(1, int.MaxValue)]
-        public int CustomerId { get; set; }
 
         [Required, StringLength(50)]
         public string Make { get; set; } = string.Empty;
@@ -371,9 +374,11 @@ namespace Backyard_Mech.Models
 
     public class RecordsDispositionPolicyFormModel
     {
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindRequired]
         [Range(1, 10000)]
         public int RetentionValue { get; set; } = 30;
 
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindRequired]
         [Required, RegularExpression("Days|Weeks|Months|Years")]
         public string RetentionUnit { get; set; } = "Days";
     }
@@ -430,7 +435,8 @@ namespace Backyard_Mech.Models
         public string Notes { get; set; } = string.Empty;
         public string Vehicles { get; set; } = "0 Vehicles";
         public string LastVisit { get; set; } = "No visits";
-        public string TotalSpent { get; set; } = "CA$0.00";
+        public decimal PaidAmount { get; set; }
+        public string TotalSpent => CurrencyDisplay.Cad(PaidAmount);
         public string Status { get; set; } = "Active";
     }
 

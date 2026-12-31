@@ -20,13 +20,8 @@ public static class StaffAccessSeed
             ["Mechanic/Technician"]=new[]{"Work Orders","Labour"},
             ["Supervisor/QC Inspector"]=new[]{"Inspections"},
             ["Accounting/Cashier"]=new[]{"Invoices","Reports"},
-            ["Shop Manager"]=new[]{"Dashboard","Customers","Vehicles","Appointments","Service Queue","Estimates","Work Orders","Bays","Inventory","Suppliers","Services","Labour","Inspections","Tools","Invoices","Reports","Employees","Settings","User Access"},
             ["Service Advisor"]=new[]{"Dashboard","Customers","Vehicles","Appointments","Service Queue","Estimates","Work Orders"},
-            ["Mechanic"]=new[]{"Work Orders","Labour"},
-            ["Parts Clerk"]=new[]{"Inventory","Suppliers"},
-            ["Tool Room Attendant"]=new[]{"Tools"},
-            ["Quality Control Inspector"]=new[]{"Inspections"},
-            ["Accounting Clerk"]=new[]{"Invoices","Reports"}
+            ["Parts Clerk"]=new[]{"Inventory","Suppliers"}
         };
         var permissions=await db.Permissions.Where(x=>x.IsActive).ToListAsync();
         foreach(var definition in definitions)
@@ -42,10 +37,9 @@ public static class StaffAccessSeed
                 await db.AuditLogEntries.AnyAsync(x=>x.EntityName=="AppRole" && x.EntityId==role.RoleKey &&
                     (x.Action=="Update permissions" || x.Action=="Initialize role defaults"))) continue;
             var codes=definition.Key switch {
-                "Mechanic" or "Mechanic/Technician"=>new[]{"workorders.view","labour.view","labour.create","labour.edit"},
-                "Tool Room Attendant"=>new[]{"tools.view","tools.create","tools.edit"},
-                "Quality Control Inspector" or "Supervisor/QC Inspector"=>new[]{"inspections.view","inspections.create","inspections.approve"},
-                "Accounting Clerk" or "Accounting/Cashier"=>new[]{"invoices.view","invoices.create","invoices.edit","reports.view"},
+                "Mechanic/Technician"=>new[]{"workorders.view","labour.view","labour.create","labour.edit"},
+                "Supervisor/QC Inspector"=>new[]{"inspections.view","inspections.create","inspections.approve"},
+                "Accounting/Cashier"=>new[]{"invoices.view","invoices.create","invoices.edit","reports.view"},
                 _=>Array.Empty<string>()
             };
             foreach(var permission in permissions.Where(x=>definition.Value.Contains(x.ModuleName) &&
@@ -59,7 +53,54 @@ public static class StaffAccessSeed
         }
         await db.SaveChangesAsync();
         await EnsureDetailedActionsAsync(db);
+        await EnsureSubTabPermissionsAsync(db);
         await EnsureDashboardAndReportRoleDefaultsAsync(db);
+    }
+
+    private static async Task EnsureSubTabPermissionsAsync(ApplicationDbContext db)
+    {
+        var knownCodes = (await db.Permissions.AsNoTracking()
+            .Where(permission => permission.PermissionCode != null)
+            .Select(permission => permission.PermissionCode!)
+            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var additions = SubTabPermissionCatalog.Tabs
+            .Where(tab => !knownCodes.Contains(tab.Code))
+            .Select(tab => new Permission
+            {
+                ModuleName = tab.PermissionModule,
+                ActionName = tab.ActionName,
+                PermissionCode = tab.Code,
+                Description = $"View the {tab.Label} sub-tab."
+            }).ToList();
+        if (additions.Count == 0) return;
+
+        db.Permissions.AddRange(additions);
+        await db.SaveChangesAsync();
+
+        var rootRoleKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Owner", "Administrator" };
+        foreach (var permission in additions)
+        {
+            var tab = SubTabPermissionCatalog.ByActionName(permission.ActionName);
+            if (tab is null) continue;
+            var eligibleRoles = rootRoleKeys.Contains("Owner") && tab.Page is "ArchiveRecords" or "RecordsDisposition" or "SettingsCategories" or "SettingsRoles" or "Employees"
+                ? rootRoleKeys
+                : tab.Page switch
+                {
+                    "PartsManagement" when tab.Value == "parts" => new HashSet<string>(new[] { "Owner", "Administrator", "Mechanic/Technician", "Parts Clerk" }, StringComparer.OrdinalIgnoreCase),
+                    "PartsManagement" => new HashSet<string>(new[] { "Owner", "Administrator", "Parts Clerk" }, StringComparer.OrdinalIgnoreCase),
+                    _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                };
+            var roleRows = await db.AppRoles.AsNoTracking()
+                .Where(role => role.IsActive && eligibleRoles.Contains(role.RoleKey))
+                .Select(role => role.RoleKey)
+                .ToListAsync();
+            db.RolePermissions.AddRange(roleRows.Select(roleKey => new RolePermission
+            {
+                RoleId = roleKey,
+                PermissionId = permission.PermissionId
+            }));
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task EnsureDashboardAndReportRoleDefaultsAsync(ApplicationDbContext db)
@@ -83,7 +124,7 @@ public static class StaffAccessSeed
                 await EnsureDefaultReportGrantAsync(db, admin.RoleKey, "SalesRevenueReport");
         }
 
-        foreach (var roleKey in new[] { "Accounting/Cashier", "Accounting Clerk" })
+        foreach (var roleKey in new[] { "Accounting/Cashier" })
         {
             var hasSavedRoleConfiguration = await db.AuditLogEntries.AnyAsync(entry =>
                 entry.EntityName == "AppRole" && entry.EntityId == roleKey && entry.Action == "Update permissions");
@@ -153,7 +194,7 @@ public static class StaffAccessSeed
                 if (DashboardPermissions.Sections.Contains(permission.ActionName)) continue;
                 if (permission.ActionName == "ManageStaffRolePermissions") continue;
                 if (permission.ActionName == "ProfitabilityReport"
-                    && role.RoleKey is "Administrator" or "Accounting/Cashier" or "Accounting Clerk") continue;
+                    && role.RoleKey is "Administrator" or "Accounting/Cashier") continue;
                 var requirement = OwnerPermissionCatalog.Resolve(permission.ActionName!);
                 if (requirement is null || !grants.Contains(PermissionService.BuildPermissionCode(requirement.Value.Module, "View"))
                     || !grants.Contains(PermissionService.BuildPermissionCode(requirement.Value.Module, requirement.Value.Action))) continue;

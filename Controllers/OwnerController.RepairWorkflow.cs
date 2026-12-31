@@ -176,7 +176,17 @@ public partial class OwnerController
         var subtotal = lines.Sum(x => x.LineTotal ?? 0);
         Require(!lines.Where(x => x.LineType == "Part").GroupBy(x => x.PartId).Any(x => x.Count() > 1), "Use one line per part; update its quantity instead.");
         Require(!lines.Where(x => x.LineType == "Labour").GroupBy(x => (x.ServiceId, x.Description?.ToUpperInvariant())).Any(x => x.Count() > 1), "Use one line per labour task.");
-        var appliedRate = await TaxFraction(DateTime.UtcNow);
+        var selectedTax = form.TaxRateId.HasValue
+            ? await _dbContext.TaxRates.AsNoTracking().SingleOrDefaultAsync(x => x.TaxRateId == form.TaxRateId.Value)
+            : null;
+        if (form.TaxRateId.HasValue)
+        {
+            Require(selectedTax is not null, "Select a valid tax rate.");
+            Require((!selectedTax!.EffectiveFrom.HasValue || selectedTax.EffectiveFrom <= DateTime.UtcNow) &&
+                    (!selectedTax.EffectiveTo.HasValue || selectedTax.EffectiveTo >= DateTime.UtcNow),
+                "Select a tax rate that is active for today.");
+        }
+        var appliedRate = selectedTax?.Rate ?? await TaxFraction(DateTime.UtcNow);
         var totals = CanadianTaxService.Calculate(lines.Select(x => x.LineTotal ?? 0), 0, appliedRate);
         if (form.EstimateId == 0) { _dbContext.Estimates.Add(estimate!); await _dbContext.SaveChangesAsync(); }
         if (latest is not null) { latest.ApprovalToken = null; latest.ApprovalTokenExpiresUtc = null; }

@@ -23,8 +23,13 @@ namespace Backyard_Mech.Services
                 ?? new RecordsDispositionPolicy();
         }
 
+        public static bool IsValidPolicy(int value, string? unit) =>
+            value is >= 1 and <= 10000 && unit is ("Days" or "Weeks" or "Months" or "Years");
+
         public async Task SavePolicyAsync(int value, string unit, string updatedByName, CancellationToken cancellationToken = default)
         {
+            if (!IsValidPolicy(value, unit))
+                throw new ArgumentException("Invalid records disposition retention period.");
             var policy = await _dbContext.RecordsDispositionPolicies
                 .FirstOrDefaultAsync(item => item.RecordsDispositionPolicyId == 1, cancellationToken);
 
@@ -34,8 +39,8 @@ namespace Backyard_Mech.Services
                 _dbContext.RecordsDispositionPolicies.Add(policy);
             }
 
-            policy.RetentionValue = Math.Max(1, value);
-            policy.RetentionUnit = NormalizeUnit(unit);
+            policy.RetentionValue = value;
+            policy.RetentionUnit = unit;
             policy.UpdatedUtc = DateTime.UtcNow;
             policy.UpdatedByName = updatedByName;
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -44,37 +49,37 @@ namespace Backyard_Mech.Services
         public async Task<int> PurgeEligibleAsync(CancellationToken cancellationToken = default)
         {
             var policy = await GetPolicyAsync(cancellationToken);
-            var cutoffUtc = CalculateCutoffUtc(DateTime.UtcNow, policy.RetentionValue, policy.RetentionUnit);
+            if (!IsValidPolicy(policy.RetentionValue, policy.RetentionUnit))
+            {
+                _logger.LogError("Automatic deletion suspended because the saved retention period is invalid.");
+                return 0;
+            }
+            var now = DateTime.UtcNow;
             var candidates = new List<(string Type, int Id)>();
 
-            candidates.AddRange((await _dbContext.EmployeeProfiles.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.EmployeeProfileId)
-                .ToListAsync(cancellationToken)).Select(id => ("Employee", id)));
-            candidates.AddRange((await _dbContext.Customers.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.CustomerId)
-                .ToListAsync(cancellationToken)).Select(id => ("Customer", id)));
-            candidates.AddRange((await _dbContext.Vehicles.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.VehicleId)
-                .ToListAsync(cancellationToken)).Select(id => ("Vehicle", id)));
-            candidates.AddRange((await _dbContext.Parts.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.PartId)
-                .ToListAsync(cancellationToken)).Select(id => ("Part", id)));
-            candidates.AddRange((await _dbContext.ProductListings.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.ProductListingId)
-                .ToListAsync(cancellationToken)).Select(id => ("Product Listing", id)));
-            candidates.AddRange((await _dbContext.Tools.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.ToolId)
-                .ToListAsync(cancellationToken)).Select(id => ("Tool", id)));
-            candidates.AddRange((await _dbContext.Bays.AsNoTracking()
-                .Where(item => item.IsDeleted && item.DeletedUtc != null && item.DeletedUtc <= cutoffUtc)
-                .Select(item => item.BayId)
-                .ToListAsync(cancellationToken)).Select(id => ("Bay", id)));
+            async Task CollectAsync(IQueryable<DeletionCandidate> query, string type)
+            {
+                foreach (var item in await query.ToListAsync(cancellationToken))
+                {
+                    if (CalculateEligibleUtc(item.DeletedUtc, policy.RetentionValue, policy.RetentionUnit) <= now)
+                        candidates.Add((type, item.Id));
+                }
+            }
+
+            await CollectAsync(_dbContext.EmployeeProfiles.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.EmployeeProfileId, x.DeletedUtc!.Value)), "Employee");
+            await CollectAsync(_dbContext.Customers.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.CustomerId, x.DeletedUtc!.Value)), "Customer");
+            await CollectAsync(_dbContext.Vehicles.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.VehicleId, x.DeletedUtc!.Value)), "Vehicle");
+            await CollectAsync(_dbContext.Parts.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.PartId, x.DeletedUtc!.Value)), "Part");
+            await CollectAsync(_dbContext.ProductListings.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.ProductListingId, x.DeletedUtc!.Value)), "Product Listing");
+            await CollectAsync(_dbContext.Tools.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.ToolId, x.DeletedUtc!.Value)), "Tool");
+            await CollectAsync(_dbContext.Bays.Where(x => x.IsDeleted && x.DeletedUtc != null)
+                .Select(x => new DeletionCandidate(x.BayId, x.DeletedUtc!.Value)), "Bay");
 
             var deletedCount = 0;
             foreach (var candidate in candidates)
@@ -251,7 +256,12 @@ namespace Backyard_Mech.Services
         public static DateTime CalculateEligibleUtc(DateTime deletedUtc, int value, string unit)
         {
             var amount = Math.Max(1, value);
-            return NormalizeUnit(unit) switch
+            unit = NormalizeUnit(unit);
+            if (unit == "Years" && amount > 9999 - deletedUtc.Year ||
+                unit == "Months" && amount > (9999 - deletedUtc.Year) * 12 + 12 - deletedUtc.Month ||
+                unit is "Days" or "Weeks" && (long)amount * (unit == "Weeks" ? 7 : 1) > (DateTime.MaxValue.Date - deletedUtc.Date).Days)
+                return DateTime.MaxValue;
+            return unit switch
             {
                 "Weeks" => deletedUtc.AddDays(amount * 7),
                 "Months" => deletedUtc.AddMonths(amount),
@@ -260,17 +270,7 @@ namespace Backyard_Mech.Services
             };
         }
 
-        private static DateTime CalculateCutoffUtc(DateTime nowUtc, int value, string unit)
-        {
-            var amount = Math.Max(1, value);
-            return NormalizeUnit(unit) switch
-            {
-                "Weeks" => nowUtc.AddDays(-amount * 7),
-                "Months" => nowUtc.AddMonths(-amount),
-                "Years" => nowUtc.AddYears(-amount),
-                _ => nowUtc.AddDays(-amount)
-            };
-        }
+        private sealed record DeletionCandidate(int Id, DateTime DeletedUtc);
 
         public static string NormalizeUnit(string? unit)
         {

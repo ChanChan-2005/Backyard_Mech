@@ -12,10 +12,20 @@ public partial class OwnerController
 {
     private async Task ValidatePartReferences(PartFormModel form, Part? existing)
     {
+        var sku = form.SKU.Trim();
+        var skuChanged = existing is null || !string.Equals(existing.SKU?.Trim(), sku, StringComparison.OrdinalIgnoreCase);
+        if (skuChanged)
+            Require(!await _dbContext.Parts.AnyAsync(x => x.SKU == sku), "This part SKU is already in use.");
         Require(form.SupplierId.HasValue, "Select a supplier for this part.");
         Require(await _dbContext.Suppliers.AnyAsync(x=>x.SupplierId==form.SupplierId && x.IsActive),"Choose an active supplier.");
         if(form.PartCategoryId.HasValue && form.PartCategoryId != existing?.PartCategoryId)
             Require(await _dbContext.PartCategories.AnyAsync(x=>x.PartCategoryId==form.PartCategoryId && x.IsActive),"Choose an active part category.");
+    }
+    private async Task ValidateToolSerial(string serialNumber, Tool? existing)
+    {
+        var serial = serialNumber.Trim();
+        if (existing is null || !string.Equals(existing.SerialNumber?.Trim(), serial, StringComparison.OrdinalIgnoreCase))
+            Require(!await _dbContext.Tools.AnyAsync(x => x.SerialNumber == serial), "This tool serial number is already in use.");
     }
     private async Task ValidateToolCategory(int? categoryId, int? existing)
     {
@@ -31,7 +41,7 @@ public partial class OwnerController
         page.CanCreate = await _permissionService.HasPermissionAsync(role, page.Module, "Create");
         page.CanEdit = await _permissionService.HasPermissionAsync(role, page.Module, "Edit");
         page.CanDelete = !string.IsNullOrEmpty(page.DeleteAction) &&
-            await _permissionService.HasPermissionAsync(role, page.Module, "Delete");
+            OwnerPermissionCatalog.CanAccessAction(await _permissionService.GetPermissionCodesAsync(role), page.DeleteAction);
         return View("~/Views/Owner/Settings/MasterData.cshtml", page);
     }
 

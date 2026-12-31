@@ -9,6 +9,13 @@ public partial class OwnerController
         IEnumerable<EmployeeProfile> employees, int? appointmentId = null, int? workOrderId = null)
     {
         if (end <= start || end - start > TimeSpan.FromDays(31)) return "Choose a valid schedule of at most 31 days.";
+        var zone = GarageZone();
+        start = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
+        end = DateTime.SpecifyKind(end, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(start) || zone.IsInvalidTime(end))
+            return "This time is skipped when the clocks move forward. Choose another start or end time.";
+        if (zone.IsAmbiguousTime(start) || zone.IsAmbiguousTime(end))
+            return "This time occurs twice when the clocks move back. Choose another start or end time.";
         var appointments = await _dbContext.Appointments.Where(x => x.AppointmentId != (appointmentId ?? 0) &&
             x.AppointmentStatus != "Cancelled" && x.AppointmentStatus != "No Show" && x.AppointmentStatus != "Completed" &&
             x.ScheduledStart < end && x.ScheduledEnd > start).ToListAsync();
@@ -19,14 +26,15 @@ public partial class OwnerController
         {
             if (!await _dbContext.Bays.AnyAsync(x => x.BayId == bayId && x.IsActive && !x.IsArchived && !x.IsDeleted)) return "Select an active bay.";
             if (appointments.Any(x => x.BayId == bayId) || orders.Any(x => x.BayId == bayId)) return "The bay is already booked during this time.";
-            if (await _dbContext.BayMaintenanceSchedules.AnyAsync(x => x.BayId == bayId && !x.IsCompleted && x.StartDate < end && x.EstimatedReturnDate >= start))
+            var today = GarageNow().Date;
+            if (await _dbContext.BayMaintenanceSchedules.AnyAsync(x => x.BayId == bayId && !x.IsCompleted &&
+                x.StartDate < end && (x.StartDate <= today || x.EstimatedReturnDate >= start.Date)))
                 return "The bay is under maintenance during this time.";
         }
         var orderIds = orders.Select(x => x.WorkOrderId).ToArray();
         var assignments = await _dbContext.WorkOrderAssignments.Where(x => orderIds.Contains(x.WorkOrderId ?? 0)).ToListAsync();
-        var zone = GarageZone();
-        var utcStart = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(start, DateTimeKind.Unspecified), zone);
-        var utcEnd = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(end, DateTimeKind.Unspecified), zone);
+        var utcStart = TimeZoneInfo.ConvertTimeToUtc(start, zone);
+        var utcEnd = TimeZoneInfo.ConvertTimeToUtc(end, zone);
         foreach (var employee in employees.DistinctBy(x => x.EmployeeProfileId))
         {
             var name = BuildEmployeeName(employee);

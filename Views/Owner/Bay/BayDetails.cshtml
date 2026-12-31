@@ -45,7 +45,17 @@
                             <td>@entry.EstimatedReturnDate.ToString("MMM dd, yyyy")</td>
                             <td>@(entry.AssignedTechnician ?? "—")</td>
                             <td>@(entry.Notes ?? "—")</td>
-                            <td>@(entry.IsCompleted ? "Completed" : "Open")</td>
+                            <td>
+                                @(entry.IsCompleted ? "Completed" : "Open")
+                                @if (!entry.IsCompleted && ViewData["GarageToday"] is DateTime today && entry.StartDate.Date <= today && ViewData["CanReleaseBay"] is true)
+                                {
+                                    <form method="post" asp-action="CompleteBayMaintenance">
+                                        <input type="hidden" name="bayId" value="@bay.BayId" />
+                                        <input type="hidden" name="maintenanceId" value="@entry.BayMaintenanceScheduleId" />
+                                        <button class="bay-button" type="submit">Complete maintenance</button>
+                                    </form>
+                                }
+                            </td>
                         </tr>
                     }
                 }

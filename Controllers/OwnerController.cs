@@ -310,7 +310,7 @@ namespace Backyard_Mech.Controllers
                 return new DashboardInspectionItem
                 {
                     Vehicle = BuildVehicleName(vehicle),
-                    Detail = NormalizeText(check.Notes, "Quality inspection"),
+                    Detail = InspectionSummary(check.Notes),
                     Status = status,
                     Tone = status == "Passed" ? "green" : status == "Failed" ? "danger" : "amber"
                 };
@@ -382,7 +382,7 @@ namespace Backyard_Mech.Controllers
                 RecentInvoices = recentInvoiceRows,
                 RecentActivity = activity.OrderByDescending(item => item.TimestampUtc).Take(6).ToList(),
                 ActiveMechanicsLabel = $"{mechanicActivity.Count(item => item.HasActivity)} Active Today",
-                PendingInspectionLabel = $"{inspections.Count(check => check.Passed is null)} pending review",
+                PendingInspectionLabel = $"{pendingQcWorkOrders} awaiting QC",
                 TodayCollected = FormatMoney(collectedToday)
             };
         }
@@ -398,6 +398,21 @@ namespace Backyard_Mech.Controllers
             var roleKey = HttpContext.Session.GetString("UserRole");
             DashboardPermissions.Apply(model, await _permissionService.GetPermissionCodesAsync(roleKey), roleKey);
             return View(model);
+        }
+
+        private static string InspectionSummary(string? notes)
+        {
+            if (string.IsNullOrWhiteSpace(notes)) return "Quality inspection";
+            if (!notes.TrimStart().StartsWith('{')) return notes;
+            try
+            {
+                var record = System.Text.Json.JsonSerializer.Deserialize<QcRecord>(notes);
+                return NormalizeText(record?.Notes, "Quality inspection");
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return "Quality inspection";
+            }
         }
 
         public async Task<IActionResult> CustomerVehicle()
@@ -430,10 +445,25 @@ namespace Backyard_Mech.Controllers
                     Province = customer.Province ?? "",
                     PostalCode = customer.PostalCode ?? "",
                     Notes = customer.Notes ?? "",
+                    PaidAmount = (from payment in _dbContext.Payments
+                        join invoice in _dbContext.Invoices on payment.InvoiceId equals (int?)invoice.InvoiceId
+                        where invoice.CustomerId == customer.CustomerId && invoice.InvoiceStatus != "Voided"
+                        select payment.Amount).Sum() ?? 0m,
                     Status = customer.IsActive ? "Active" : "Inactive"
                 })
                 .ToListAsync();
 
+            var lastVisits = await _dbContext.Appointments.AsNoTracking()
+                .Where(visit => visit.CustomerId.HasValue && visit.CheckedInUtc.HasValue)
+                .GroupBy(visit => visit.CustomerId!.Value)
+                .Select(group => new { CustomerId = group.Key, LastVisit = group.Max(visit => visit.CheckedInUtc!.Value) })
+                .ToDictionaryAsync(row => row.CustomerId, row => row.LastVisit);
+            var today = GarageNow();
+            var month = new DateTime(today.Year, today.Month, 1);
+            var monthStartUtc = TimeZoneInfo.ConvertTimeToUtc(month, GarageZone());
+            var nextMonthUtc = TimeZoneInfo.ConvertTimeToUtc(month.AddMonths(1), GarageZone());
+            ViewData["NewCustomersThisMonth"] = await _dbContext.Customers.CountAsync(customer =>
+                !customer.IsArchived && !customer.IsDeleted && customer.CreatedUtc >= monthStartUtc && customer.CreatedUtc < nextMonthUtc);
             var vehicleCounts = await _dbContext.VehicleOwnerships
                 .AsNoTracking()
                 .Where(ownership => ownership.CustomerId != null)
@@ -446,6 +476,8 @@ namespace Backyard_Mech.Controllers
                 customer.Initials = BuildInitials(customer.FirstName, customer.LastName);
                 var vehicleCount = vehicleCounts.GetValueOrDefault(customer.CustomerId);
                 customer.Vehicles = vehicleCount == 1 ? "1 Vehicle" : $"{vehicleCount} Vehicles";
+                if (lastVisits.TryGetValue(customer.CustomerId, out var visit))
+                    customer.LastVisit = GarageLocal(visit).ToString("MMM dd, yyyy");
             }
 
             return View(customers);
@@ -1284,7 +1316,7 @@ namespace Backyard_Mech.Controllers
                     .ToDictionaryAsync(item => item.VehicleId);
             var today = GarageNow().Date;
             var maintenance = await _dbContext.BayMaintenanceSchedules.AsNoTracking()
-                .Where(item => !item.IsCompleted && item.StartDate.Date <= today && item.EstimatedReturnDate.Date >= today)
+                .Where(item => !item.IsCompleted && item.StartDate.Date <= today)
                 .ToListAsync();
 
             return new WorkOrderBayDispatchViewModel
@@ -1449,9 +1481,7 @@ namespace Backyard_Mech.Controllers
             var today = GarageNow().Date;
             var maintenanceSchedules = await _dbContext.BayMaintenanceSchedules
                 .AsNoTracking()
-                .Where(schedule => !schedule.IsCompleted &&
-                    schedule.StartDate.Date <= today &&
-                    schedule.EstimatedReturnDate.Date >= today)
+                .Where(schedule => !schedule.IsCompleted && schedule.StartDate.Date <= today)
                 .ToListAsync();
 
             return bays.Select(bay =>
@@ -2467,8 +2497,6 @@ namespace Backyard_Mech.Controllers
             Require(checkedOrder.ScheduledStart.HasValue && checkedOrder.ScheduledEnd.HasValue, "Set a work order schedule first.");
             var scheduleError = await ScheduleError(checkedOrder.ScheduledStart!.Value, checkedOrder.ScheduledEnd!.Value, form.BayId, Array.Empty<EmployeeProfile>(), checkedOrder.AppointmentId, checkedOrder.WorkOrderId);
             Require(scheduleError is null, scheduleError ?? "Schedule unavailable.");
-            Require(!await _dbContext.BayMaintenanceSchedules.AnyAsync(x => x.BayId == form.BayId && !x.IsCompleted &&
-                x.StartDate < (checkedOrder.ScheduledEnd ?? DateTime.UtcNow.AddDays(1)) && x.EstimatedReturnDate >= (checkedOrder.ScheduledStart ?? DateTime.UtcNow)), "The bay is under maintenance.");
             Require(!await _dbContext.WorkOrders.AnyAsync(x => x.WorkOrderId != form.WorkOrderId && x.BayId == form.BayId &&
                 x.WorkOrderStatus != "Cancelled" && x.WorkOrderStatus != "Completed" && x.WorkOrderStatus != "Ready for Pickup" && x.WorkOrderStatus != "Picked Up" &&
                 x.ScheduledStart < checkedOrder.ScheduledEnd && x.ScheduledEnd > checkedOrder.ScheduledStart), "This bay is already booked.");
@@ -2546,6 +2574,8 @@ namespace Backyard_Mech.Controllers
             return await SaveWorkflow(async () =>
             {
             var checkedOrder = await EditableOrder(form.WorkOrderId);
+            Require(form.LeadEmployeeProfileId > 0, "Select a lead mechanic.");
+            Require(form.HelperEmployeeProfileId != form.LeadEmployeeProfileId, "Choose a helper different from the lead mechanic.");
             var selectedEmployees = new[] { form.LeadEmployeeProfileId, form.HelperEmployeeProfileId ?? 0 }.Where(x => x > 0).Distinct().ToArray();
             var eligibleIds = (await ActiveMechanicsAsync()).Select(x => x.EmployeeProfileId).ToHashSet();
             Require(selectedEmployees.All(eligibleIds.Contains), "Select active mechanics.");
@@ -2797,6 +2827,9 @@ namespace Backyard_Mech.Controllers
             ViewData["CanArchiveBay"] = CanBayAction("ArchiveBay", "Delete");
             ViewData["CanDeleteBay"] = CanBayAction("DeleteBay", "Delete");
             ViewData["BayMechanics"] = await ActiveMechanicsAsync();
+            var today = GarageNow().Date;
+            var weekly = await LoadBayUtilizationReportAsync(today.AddDays(-6), today);
+            ViewData["BayUtilization"] = weekly.AverageUtilizationPercent is decimal percent ? FormatPercent(percent) : "No capacity";
             return View(await LoadBayRowsAsync());
         }
 
@@ -2819,6 +2852,9 @@ namespace Backyard_Mech.Controllers
                 return NotFound();
             }
 
+            var permissions = await _permissionService.GetPermissionCodesAsync(HttpContext.Session.GetString("UserRole"));
+            ViewData["CanReleaseBay"] = OwnerPermissionCatalog.CanAccessAction(permissions, nameof(CompleteBayMaintenance));
+            ViewData["GarageToday"] = GarageNow().Date;
             return View(new BayDetailsViewModel
             {
                 Bay = bay,
@@ -3080,6 +3116,18 @@ namespace Backyard_Mech.Controllers
             return RedirectToAction(nameof(BayManagement));
             }, nameof(BayManagement));
         }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public Task<IActionResult> CompleteBayMaintenance(int bayId, int maintenanceId) => SaveWorkflow(async () =>
+        {
+            var maintenance = await _dbContext.BayMaintenanceSchedules.SingleOrDefaultAsync(item =>
+                item.BayId == bayId && item.BayMaintenanceScheduleId == maintenanceId);
+            Require(maintenance is not null && !maintenance.IsCompleted && maintenance.StartDate.Date <= GarageNow().Date,
+                "Choose an open maintenance record that has already started.");
+            maintenance!.IsCompleted = true;
+            WorkflowAudit("BayMaintenanceSchedule", maintenanceId, "Complete maintenance", new { bayId });
+            return RedirectToAction(nameof(BayDetails), new { id = bayId });
+        }, nameof(BayDetails), new { id = bayId });
 
         public IActionResult EditBay(string id = "bay-1")
         {
@@ -3609,6 +3657,7 @@ namespace Backyard_Mech.Controllers
             }
 
             await ValidateToolCategory(form.ToolCategoryId, null);
+            await ValidateToolSerial(form.SerialNumber, null);
             _dbContext.Tools.Add(new Tool
             {
                 ToolCategoryId = form.ToolCategoryId,
@@ -3651,6 +3700,7 @@ namespace Backyard_Mech.Controllers
             }
 
             await ValidateToolCategory(form.ToolCategoryId, tool.ToolCategoryId);
+            await ValidateToolSerial(form.SerialNumber, tool);
             tool.ToolCategoryId = form.ToolCategoryId;
             tool.Name = form.Name.Trim();
             tool.SerialNumber = form.SerialNumber.Trim();
@@ -3946,8 +3996,15 @@ namespace Backyard_Mech.Controllers
                 return LoginRedirect();
             }
 
-            var value = Math.Max(1, form.RetentionValue);
-            var unit = NormalizeRetentionUnit(form.RetentionUnit);
+            if (!ModelState.IsValid || !RecordsDispositionService.IsValidPolicy(form.RetentionValue, form.RetentionUnit))
+            {
+                TempData["OwnerMessage"] = "Enter a retention period from 1 to 10,000 and select days, weeks, months, or years.";
+                TempData["OwnerMessageTone"] = "error";
+                return RedirectToAction(nameof(RecordsDisposition), new { tab = NormalizeGovernanceTab(tab) });
+            }
+
+            var value = form.RetentionValue;
+            var unit = form.RetentionUnit;
             await _recordsDispositionService.SavePolicyAsync(value, unit, HttpContext.Session.GetString("UserName") ?? "Owner");
             var deletedCount = await _recordsDispositionService.PurgeEligibleAsync();
             TempData["OwnerMessage"] = $"Records disposition retention set to {value} {unit.ToLowerInvariant()}.";
@@ -5648,17 +5705,21 @@ namespace Backyard_Mech.Controllers
             var (start, end) = GetReportPeriod(startDate, endDate);
             var endExclusive = end.Date.AddDays(1);
             var daysInPeriod = Math.Max(1, (end.Date - start.Date).Days + 1);
-            var previousStart = start.AddDays(-daysInPeriod);
-            var previousEndExclusive = start;
+            var zone = GarageZone();
+            DateTime MidnightUtc(DateTime date) =>
+                TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), zone);
+            var startUtc = MidnightUtc(start);
+            var endUtc = MidnightUtc(endExclusive);
+            var previousStartUtc = MidnightUtc(start.AddDays(-daysInPeriod));
 
             var invoices = await _dbContext.Invoices
                 .AsNoTracking()
-                .Where(invoice => invoice.IssuedUtc >= start && invoice.IssuedUtc < endExclusive)
+                .Where(invoice => invoice.IssuedUtc >= startUtc && invoice.IssuedUtc < endUtc)
                 .OrderByDescending(invoice => invoice.IssuedUtc)
                 .ToListAsync();
             var previousRevenue = await _dbContext.Invoices
                 .AsNoTracking()
-                .Where(invoice => invoice.IssuedUtc >= previousStart && invoice.IssuedUtc < previousEndExclusive && invoice.InvoiceStatus != "Voided")
+                .Where(invoice => invoice.IssuedUtc >= previousStartUtc && invoice.IssuedUtc < startUtc && invoice.InvoiceStatus != "Voided")
                 .SumAsync(invoice => (invoice.Total ?? 0) - (invoice.TaxAmount ?? 0));
 
             var workOrders = await _dbContext.WorkOrders.AsNoTracking().ToDictionaryAsync(order => order.WorkOrderId);
@@ -5681,7 +5742,7 @@ namespace Backyard_Mech.Controllers
                 .Where(invoice => taxPaymentInvoiceIds.Contains(invoice.InvoiceId) && invoice.InvoiceStatus != "Voided")
                 .ToDictionaryAsync(invoice => invoice.InvoiceId);
             var taxAdjustments = await _dbContext.InvoiceAdjustments.AsNoTracking()
-                .Where(adjustment => adjustment.PerformedUtc >= start && adjustment.PerformedUtc < endExclusive &&
+                .Where(adjustment => adjustment.PerformedUtc >= startUtc && adjustment.PerformedUtc < endUtc &&
                     (adjustment.AdjustmentType == "Credit" || adjustment.AdjustmentType == "Debit"))
                 .ToListAsync();
             var lineItems = await _dbContext.InvoiceLineItems.AsNoTracking()
@@ -5743,11 +5804,11 @@ namespace Backyard_Mech.Controllers
                 .Where(item => item.Invoice.Total.GetValueOrDefault() > item.Paid)
                 .ToList();
             var discountTotal = adjustments.Where(adjustment => adjustment.AdjustmentType == "Credit"
-                    && adjustment.PerformedUtc >= start && adjustment.PerformedUtc < endExclusive
+                    && adjustment.PerformedUtc >= startUtc && adjustment.PerformedUtc < endUtc
                     && (adjustment.Reason ?? "").Contains("discount", StringComparison.OrdinalIgnoreCase))
                 .Sum(adjustment => adjustment.Amount ?? 0);
             var refundCredits = adjustments.Where(adjustment => adjustment.AdjustmentType == "Credit"
-                    && adjustment.PerformedUtc >= start && adjustment.PerformedUtc < endExclusive
+                    && adjustment.PerformedUtc >= startUtc && adjustment.PerformedUtc < endUtc
                     && (adjustment.Reason ?? "").Contains("refund", StringComparison.OrdinalIgnoreCase))
                 .Sum(adjustment => adjustment.Amount ?? 0);
             var partsRevenue = lineItems.Where(line => line.SourceType is "Part" or "POS Part").Sum(line => line.LineTotal ?? 0);
@@ -5774,11 +5835,12 @@ namespace Backyard_Mech.Controllers
 
             var chartLabels = new List<string>();
             var chartData = new List<decimal>();
+            var dailyRevenue = activeInvoices.GroupBy(invoice => GarageLocal(invoice.IssuedUtc).Date)
+                .ToDictionary(group => group.Key, group => group.Sum(invoice => (invoice.Total ?? 0) - (invoice.TaxAmount ?? 0)));
             for (var date = start.Date; date <= end.Date; date = date.AddDays(1))
             {
                 chartLabels.Add(date.ToString("M/d"));
-                chartData.Add(activeInvoices.Where(invoice => invoice.IssuedUtc.Date == date)
-                    .Sum(invoice => (invoice.Total ?? 0) - (invoice.TaxAmount ?? 0)));
+                chartData.Add(dailyRevenue.GetValueOrDefault(date));
             }
 
             return new SalesRevenueReportViewModel
@@ -5903,18 +5965,34 @@ namespace Backyard_Mech.Controllers
         {
             var (start, end) = GetReportPeriod(startDate, endDate);
             var endExclusive = end.Date.AddDays(1);
-            var weekdays = Math.Max(1, CountWeekdays(start, end));
+            var weekdays = CountWeekdays(start, end);
             var availablePerBay = weekdays * 8m;
-            var bays = await _dbContext.Bays.AsNoTracking().OrderBy(bay => bay.BayId).ToListAsync();
+            var bays = await _dbContext.Bays.AsNoTracking().Where(bay => bay.IsActive && !bay.IsArchived && !bay.IsDeleted)
+                .OrderBy(bay => bay.BayId).ToListAsync();
+            var startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(start.Date, DateTimeKind.Unspecified), GarageZone());
+            var endUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(endExclusive, DateTimeKind.Unspecified), GarageZone());
+            var nowUtc = DateTime.UtcNow;
             var workOrders = await _dbContext.WorkOrders
                 .AsNoTracking()
-                .Where(order => (order.ScheduledStart ?? order.ActualStart) >= start && (order.ScheduledStart ?? order.ActualStart) < endExclusive)
+                .Where(order => order.BayId.HasValue && order.WorkOrderStatus != "Cancelled" &&
+                    order.ActualStart < endUtc && (order.ActualEnd ?? order.ReleasedUtc ?? nowUtc) > startUtc)
                 .ToListAsync();
 
             var rows = bays.Select(bay =>
             {
                 var bayOrders = workOrders.Where(order => order.BayId == bay.BayId).ToList();
-                var occupied = Math.Min(availablePerBay, bayOrders.Sum(CalculateWorkOrderHours));
+                var occupied = 0m;
+                var coveredUntil = startUtc;
+                foreach (var order in bayOrders.OrderBy(order => order.ActualStart))
+                {
+                    var from = order.ActualStart!.Value > coveredUntil ? order.ActualStart.Value : coveredUntil;
+                    var until = order.ActualEnd ?? order.ReleasedUtc ?? nowUtc;
+                    if (until > endUtc) until = endUtc;
+                    if (until <= from) continue;
+                    occupied += (decimal)(until - from).TotalHours;
+                    coveredUntil = until;
+                }
+                occupied = Math.Min(availablePerBay, occupied);
                 var utilization = availablePerBay == 0 ? 0 : occupied / availablePerBay * 100;
                 var jobs = bayOrders.Count(order => order.WorkOrderStatus is "Completed" or "Ready for Pickup" or "Picked Up");
                 if (jobs == 0)
@@ -5934,7 +6012,7 @@ namespace Backyard_Mech.Controllers
                 };
             }).ToList();
 
-            var totalAvailable = availablePerBay * Math.Max(1, bays.Count);
+            var totalAvailable = availablePerBay * bays.Count;
             var totalOccupied = rows.Sum(row => row.OccupiedHoursValue);
             var totalJobs = rows.Sum(row => row.JobsCompleted);
             var peakHour = workOrders
@@ -5946,6 +6024,7 @@ namespace Backyard_Mech.Controllers
 
             return new BayUtilizationReportViewModel
             {
+                AverageUtilizationPercent = totalAvailable == 0 ? null : totalOccupied / totalAvailable * 100,
                 PeriodLabel = FormatReportPeriod(start, end),
                 StartDate = start,
                 EndDate = end,
@@ -6087,6 +6166,9 @@ namespace Backyard_Mech.Controllers
         {
             var sales = await LoadSalesRevenueReportAsync(startDate, endDate);
             var endExclusive = sales.EndDate.AddDays(1);
+            var zone = GarageZone();
+            var stockStartUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(sales.StartDate, DateTimeKind.Unspecified), zone);
+            var stockEndUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(endExclusive, DateTimeKind.Unspecified), zone);
             var periodOrders = await _dbContext.WorkOrders.AsNoTracking()
                 .Where(order => (order.ScheduledStart ?? order.ActualStart) >= sales.StartDate && (order.ScheduledStart ?? order.ActualStart) < endExclusive)
                 .ToListAsync();
@@ -6095,13 +6177,13 @@ namespace Backyard_Mech.Controllers
                 .Where(entry => entry.WorkOrderId != null && periodOrderIds.Contains(entry.WorkOrderId.Value))
                 .ToListAsync();
             var partTransactions = await _dbContext.PartTransactions.AsNoTracking()
-                .Where(transaction => transaction.PerformedUtc >= sales.StartDate && transaction.PerformedUtc < endExclusive)
+                .Where(transaction => transaction.PerformedUtc >= stockStartUtc && transaction.PerformedUtc < stockEndUtc)
                 .ToListAsync();
             var workOrders = periodOrders.ToDictionary(order => order.WorkOrderId);
             var appointments = await _dbContext.Appointments.AsNoTracking().ToDictionaryAsync(appointment => appointment.AppointmentId);
 
             var labourCost = serviceEntries.Sum(entry => entry.ServiceCost ?? ((entry.HourlyRate ?? 0) * (entry.DurationMinutes is > 0 ? entry.DurationMinutes.Value / 60m : entry.EstimatedHours ?? 0)));
-            var partsCost = partTransactions.Where(x => x.TransactionType is "Installed" or "Returned" or "Wasted")
+            var partsCost = partTransactions.Where(x => x.TransactionType is "Installed" or "Returned" or "Wasted" or "Sold")
                 .Sum(x => (x.UnitCostAtTransaction ?? 0) * (x.Quantity ?? 0) * (x.TransactionType == "Returned" ? -1 : 1));
             var totalRevenue = sales.Rows.Sum(row => row.AmountValue);
             var totalCost = labourCost + partsCost;
@@ -6514,11 +6596,13 @@ namespace Backyard_Mech.Controllers
         private async Task<SettingsRolesViewModel> LoadSettingsRolesAsync(string? role)
         {
             var selectedRoleId = NormalizeSettingsRoleId(role);
-            var roleRows = await _dbContext.AppRoles.AsNoTracking()
+            var roleRows = (await _dbContext.AppRoles.AsNoTracking()
                 .Where(roleRow => roleRow.IsActive)
                 .OrderBy(roleRow => roleRow.DisplayOrder)
                 .ThenBy(roleRow => roleRow.RoleName)
-                .ToListAsync();
+                .ToListAsync())
+                .Where(roleRow => roleRow.IsSystemProtected || StandardRoleProfiles.IsBusinessRole(roleRow.RoleKey))
+                .ToList();
             var selectedRole = roleRows.FirstOrDefault(roleRow => string.Equals(roleRow.RoleKey, selectedRoleId, StringComparison.OrdinalIgnoreCase))
                 ?? roleRows.FirstOrDefault(roleRow => roleRow.IsSystemProtected)
                 ?? roleRows.FirstOrDefault();
@@ -6583,13 +6667,17 @@ namespace Backyard_Mech.Controllers
                 .ToList();
 
             var detailedPermissions = permissions
-                .Where(permission => OwnerPermissionCatalog.Resolve(permission.ActionName ?? "") is not null)
+                .Where(permission => OwnerPermissionCatalog.Resolve(permission.ActionName ?? "") is not null
+                    || SubTabPermissionCatalog.ByActionName(permission.ActionName) is not null)
                 .Select(permission => new SettingsDetailedPermission
                 {
                     PermissionId = permission.PermissionId,
                     ModuleName = permission.ModuleName ?? "General",
-                    Label = OwnerPermissionCatalog.ActionLabel(permission.ActionName ?? ""),
-                    Action = OwnerPermissionCatalog.Resolve(permission.ActionName ?? "")?.Action ?? "View",
+                    Label = SubTabPermissionCatalog.ByActionName(permission.ActionName)?.Label
+                        ?? OwnerPermissionCatalog.ActionLabel(permission.ActionName ?? ""),
+                    Action = SubTabPermissionCatalog.ByActionName(permission.ActionName) is not null
+                        ? "View"
+                        : OwnerPermissionCatalog.Resolve(permission.ActionName ?? "")?.Action ?? "View",
                     IsChecked = isProtected || savedPermissionIds.Contains(permission.PermissionId)
                 })
                 .OrderBy(permission => permission.ModuleName)

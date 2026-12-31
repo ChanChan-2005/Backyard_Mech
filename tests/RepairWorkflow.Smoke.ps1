@@ -83,9 +83,10 @@ try {
     Check ((Sql "SELECT IsActive FROM Tool WHERE ToolId=$tool AND Condition='Good'") -eq 1) 'Completed maintenance returns a safe tool to inventory'
     Check ((Sql "SELECT COUNT(*) FROM Tool WHERE ToolId=$tool AND CAST(NextCalibrationDueUtc AS date)='$pastCalibrationDue'") -eq 1) 'Past calibration due date can be recorded'
     $null = Sql "INSERT EmployeeAvailability(EmployeeProfileId,DayOfWeek,StartTime,EndTime,IsAvailable) VALUES($employee,2,'08:00','18:00',1);"
-    $bay = [int](Sql "INSERT Bay(Name,IsActive) VALUES(N'$marker',1); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $bay = [int](Sql "INSERT Bay(Name,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $part = [int](Sql "INSERT Part(SKU,Name,QuantityOnHand,ReorderThreshold,UnitCost,UnitPrice,IsActive,IsArchived,IsDeleted) VALUES(N'$marker',N'$marker',10,2,20,30,1,0,0); SELECT CAST(SCOPE_IDENTITY() AS int);")
-    $tax = [int](Sql "INSERT TaxRate(Description,Rate,EffectiveFrom) VALUES(N'$marker',0.1,'2000-01-01'); SELECT CAST(SCOPE_IDENTITY() AS int);")
+    $null = Sql "UPDATE GarageSettings SET GstHstRegistrationConfirmed=1 WHERE Id=1; UPDATE TaxRate SET EffectiveTo='1999-12-31' WHERE ProvinceCode=N'NL';"
+    $tax = [int](Sql "INSERT TaxRate(Description,ProvinceCode,Rate,EffectiveFrom) VALUES(N'$marker',N'NL',0.1,'2000-01-01'); SELECT CAST(SCOPE_IDENTITY() AS int);")
     $body = @{ AppointmentId=$appointment; Reason=$marker; 'Lines[0].LineType'='Part'; 'Lines[0].PartId'=$part; 'Lines[0].Description'='Test part'; 'Lines[0].Quantity'=2; 'Lines[0].UnitPrice'=30;
         'Lines[1].LineType'='Labour'; 'Lines[1].Description'='Test repair'; 'Lines[1].Quantity'=1; 'Lines[1].UnitPrice'=100 }
     $null = Post 'CreateEstimate' $body
@@ -243,10 +244,11 @@ try {
     $null = Post 'DispatchWorkOrderBay' @{WorkOrderId=$order;BayId=$bay}
     Check ((Sql "SELECT WorkOrderStatus FROM WorkOrder WHERE WorkOrderId=$order") -eq 'Ready for Pickup') 'Dispatch cannot reopen QC-passed work'
     Check ($page.Content.Contains('Smoke') -or $page.Content.Contains($marker)) 'QC result renders stored checklist'
-    $invoiceResponse = Post 'IssueInvoice' @{WorkOrderId=$order;TaxRateId=$tax}
+    $invoiceResponse = Post 'IssueInvoice' @{WorkOrderId=$order;TaxRateId=$tax;ConfirmTaxRateChange='true'}
     $invoice = [int](Sql "SELECT InvoiceId FROM Invoice WHERE WorkOrderId=$order")
     if ($invoice -eq 0) { Write-Output ("Invoice response: " + [regex]::Match($invoiceResponse.Content, '(?is)<p>([^<]+)</p>').Groups[1].Value) }
-    Check ($invoice -gt 0 -and (Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 142.56) 'Invoice uses approved pricing, net installed parts, completed labour and tax'
+    $invoiceTotal = [decimal](Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice")
+    Check ($invoice -gt 0 -and $invoiceTotal -eq 143.00) "Invoice uses approved pricing, net installed parts, completed labour and tax (actual $invoiceTotal)"
     $issuedUtc=[DateTime]::SpecifyKind([DateTime](Sql "SELECT IssuedUtc FROM Invoice WHERE InvoiceId=$invoice"),[DateTimeKind]::Utc)
     $garageDate=[TimeZoneInfo]::ConvertTimeFromUtc($issuedUtc,[TimeZoneInfo]::FindSystemTimeZoneById('Newfoundland Standard Time'))
     $invoiceNumber=[string](Sql "SELECT InvoiceNumber FROM Invoice WHERE InvoiceId=$invoice")
@@ -256,23 +258,25 @@ try {
     $pay = @{InvoiceId=$invoice;SubmissionToken=[Guid]::NewGuid().ToString(); Amount=200; PaymentMethod='Cash'; PaidUtc=[DateTime]::UtcNow.ToString('yyyy-MM-dd');Notes=$marker}
     $null = Post 'AddInvoicePayment' $pay
     Check ((Sql "SELECT COUNT(*) FROM Payment WHERE InvoiceId=$invoice") -eq 0) 'Overpayment rolled back'
-    $pay.Amount=50
+    $pay.Amount=50; $pay.AmountTendered=50
     $null = Post 'AddInvoicePayment' $pay
     $null = Post 'AddInvoicePayment' $pay
-    Check ((Sql "SELECT COUNT(*) FROM Payment WHERE InvoiceId=$invoice") -eq 1) 'Payment replay blocked'
+    $paymentReplayCount = [int](Sql "SELECT COUNT(*) FROM Payment WHERE InvoiceId=$invoice")
+    $paymentReplayRequests = [int](Sql "SELECT COUNT(*) FROM AuditLogEntry WHERE Action LIKE N'Request %'")
+    Check ($paymentReplayCount -eq 1) "Payment replay blocked (payments=$paymentReplayCount request-audits=$paymentReplayRequests)"
     $payment = [int](Sql "SELECT PaymentId FROM Payment WHERE InvoiceId=$invoice")
-    $pay.PaymentId=$payment; $pay.Amount=60; $pay.SubmissionToken=[Guid]::NewGuid().ToString()
+    $pay.PaymentId=$payment; $pay.Amount=60; $pay.AmountTendered=60; $pay.SubmissionToken=[Guid]::NewGuid().ToString()
     $null = Post 'EditInvoicePayment' $pay
     Check ((Sql "SELECT Amount FROM Payment WHERE PaymentId=$payment") -eq 60) 'Payment edit persists'
     $adjust = @{InvoiceId=$invoice; SubmissionToken=[Guid]::NewGuid().ToString();AdjustmentType='Credit';Amount=20;Reason=$marker}
     $null = Post 'AddInvoiceAdjustment' $adjust
     $adjustment = [int](Sql "SELECT InvoiceAdjustmentId FROM InvoiceAdjustment WHERE InvoiceId=$invoice")
-    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 122.56) 'Credit adjustment updates invoice balance'
+    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 123.00) 'Credit adjustment updates invoice balance'
     $adjust.InvoiceAdjustmentId=$adjustment; $adjust.Amount=30; $adjust.SubmissionToken=[Guid]::NewGuid().ToString()
     $null = Post 'EditInvoiceAdjustment' $adjust
-    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 112.56) 'Adjustment edit recalculates total'
+    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 113.00) 'Adjustment edit recalculates total'
     $null = Post 'VoidInvoiceAdjustment' @{Id=$adjustment;Reason=$marker}
-    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 142.56) 'Adjustment reversal restores invoice total'
+    Check ((Sql "SELECT Total FROM Invoice WHERE InvoiceId=$invoice") -eq 143.00) 'Adjustment reversal restores invoice total'
     $null = Post 'VoidInvoice' @{Id=$invoice;Reason=$marker}
     Check ((Sql "SELECT InvoiceStatus FROM Invoice WHERE InvoiceId=$invoice") -eq 'Partially Paid') 'Paid invoice cannot be voided'
     $null = Post 'VoidInvoicePayment' @{Id=$payment;Reason=$marker}
@@ -316,13 +320,13 @@ try {
     $null = Post 'IssueInvoice' @{WorkOrderId=$pickupOrder;TaxRateId=$tax}
     $pickupInvoice = [int](Sql "SELECT InvoiceId FROM Invoice WHERE WorkOrderId=$pickupOrder")
     $pickupTotal = [decimal](Sql "SELECT Total FROM Invoice WHERE InvoiceId=$pickupInvoice")
-    $pickupPay = @{InvoiceId=$pickupInvoice;SubmissionToken=[Guid]::NewGuid().ToString();Amount=($pickupTotal/2);PaymentMethod='Cash';PaidUtc=[DateTime]::UtcNow.ToString('yyyy-MM-dd');Notes=$marker}
+    $pickupPay = @{InvoiceId=$pickupInvoice;SubmissionToken=[Guid]::NewGuid().ToString();Amount=($pickupTotal/2);AmountTendered=($pickupTotal/2);PaymentMethod='Cash';PaidUtc=[DateTime]::UtcNow.ToString('yyyy-MM-dd');Notes=$marker}
     $null = Post 'AddInvoicePayment' $pickupPay
     Check ((Sql "SELECT InvoiceStatus FROM Invoice WHERE InvoiceId=$pickupInvoice") -eq 'Partially Paid') 'First payment leaves invoice partially paid'
     $null = Post 'ReleaseWorkOrder' @{WorkOrderId=$pickupOrder;ConfirmHandover='true'}
     Check ((Sql "SELECT WorkOrderStatus FROM WorkOrder WHERE WorkOrderId=$pickupOrder") -eq 'Ready for Pickup') 'Vehicle release is blocked while an invoice balance remains'
     $pickupRemaining = [decimal](Sql "SELECT Total - (SELECT SUM(Amount) FROM Payment WHERE InvoiceId=$pickupInvoice) FROM Invoice WHERE InvoiceId=$pickupInvoice")
-    $pickupPay.SubmissionToken=[Guid]::NewGuid().ToString(); $pickupPay.Amount=$pickupRemaining
+    $pickupPay.SubmissionToken=[Guid]::NewGuid().ToString(); $pickupPay.Amount=$pickupRemaining; $pickupPay.AmountTendered=$pickupRemaining
     $null = Post 'AddInvoicePayment' $pickupPay
     Check ((Sql "SELECT InvoiceStatus FROM Invoice WHERE InvoiceId=$pickupInvoice") -eq 'Paid') 'Final payment settles invoice in full'
     Check ([decimal](Sql "SELECT Total - (SELECT SUM(Amount) FROM Payment WHERE InvoiceId=$pickupInvoice) FROM Invoice WHERE InvoiceId=$pickupInvoice") -eq 0) 'Fully paid invoice has zero balance'
@@ -351,16 +355,16 @@ try {
     $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
     $loginPage = GetPage '/Account/Login'
     $token = [regex]::Match($loginPage.Content, 'name="__RequestVerificationToken" type="hidden" value="([^"]+)"').Groups[1].Value
+    $loginAntiForgeryToken = $token
     $null = Invoke-WebRequest "$BaseUrl/Account/Login" -Method Post -Body @{Email=$role;Password=$Password;__RequestVerificationToken=$token} -WebSession $session -UseBasicParsing
     $restricted = GetPage '/Owner/EstimateApprovals'
     Check (!$restricted.Content.Contains('data-dialog-open="estimate-editor"')) 'Create estimate button hidden without permission'
     Check (!$restricted.Content.Contains('href="/Owner/WorkOrders"')) 'Work order module hidden without view permission'
-    $tokenPage = GetPage '/Owner/EstimateApprovals'
-    $token = [regex]::Match($tokenPage.Content, 'name="__RequestVerificationToken" type="hidden" value="([^"]+)"').Groups[1].Value
+    $token = $loginAntiForgeryToken
     foreach($action in @('CreateEstimate','UpdateEstimate','CancelEstimate','RecordEstimateDecision','GenerateWorkOrder','AddLabour','SaveQualityInspection','IssueInvoice','AddInvoicePayment','ReleaseWorkOrder','VoidInvoice')) {
         $code = 0
         try { $null = Invoke-WebRequest "$BaseUrl/Owner/$action" -Method Post -Body @{__RequestVerificationToken=$token} -WebSession $session -UseBasicParsing } catch { $code = [int]$_.Exception.Response.StatusCode }
-        Check ($code -eq 403) "Permission enforcement: $action returns 403"
+        Check ($code -eq 403) "Permission enforcement: $action returns 403 (actual $code)"
     }
     $null = Sql "UPDATE Users SET IsActive=0 WHERE Id=$testUser;"
     Check ((GetPage '/Owner/EstimateApprovals').Content.Contains('Welcome Back')) 'Disabled account loses an existing session'

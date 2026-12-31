@@ -11,15 +11,15 @@
     var canViewVehicles = await IntakePermissions.HasPermissionAsync(Context.Session.GetString("UserRole"), "Vehicles", "View");
     var canDeleteCustomers = await IntakePermissions.HasPermissionAsync(Context.Session.GetString("UserRole"), "Customers", "Delete");
     var activeCustomers = customers.Count(customer => string.Equals(customer.Status, "Active", StringComparison.OrdinalIgnoreCase));
-    var newThisMonth = customers.Count(customer => string.Equals(customer.LastVisit, "No visits", StringComparison.OrdinalIgnoreCase));
-    var totalSpend = customers.Sum(customer => decimal.TryParse(customer.TotalSpent.Replace("$", "").Replace(",", ""), out var value) ? value : 0);
+    var newThisMonth = ViewData["NewCustomersThisMonth"] as int? ?? 0;
+    var totalSpend = customers.Sum(customer => customer.PaidAmount);
     var averageSpend = customers.Count == 0 ? 0 : totalSpend / customers.Count;
     var metrics = new[]
     {
         new { Label = "Total Customers", Value = customers.Count.ToString() },
         new { Label = "Active", Value = activeCustomers.ToString() },
         new { Label = "New This Month", Value = newThisMonth.ToString() },
-        new { Label = "Avg Spend", Value = averageSpend.ToString("C") }
+        new { Label = "Avg Spend", Value = CurrencyDisplay.Cad(averageSpend) }
     };
 }
 

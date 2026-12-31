@@ -48,7 +48,6 @@ public partial class OwnerController
         }
         var scheduleError = await ScheduleError(form.ScheduledStart!.Value, form.ScheduledEnd!.Value, form.BayId, team, linkedAppointment, form.WorkOrderId);
         Require(scheduleError is null, scheduleError ?? "Schedule is unavailable.");
-        Require(!await _dbContext.BayMaintenanceSchedules.AnyAsync(x => x.BayId == form.BayId && !x.IsCompleted && x.StartDate < form.ScheduledEnd && x.EstimatedReturnDate >= form.ScheduledStart), "The bay is under maintenance during this schedule.");
         var conflicts = await _dbContext.WorkOrders.Where(x => x.WorkOrderId != form.WorkOrderId && x.WorkOrderStatus != "Cancelled" && x.WorkOrderStatus != "Completed" && x.WorkOrderStatus != "Ready for Pickup" && x.WorkOrderStatus != "Picked Up" &&
             x.ScheduledStart < form.ScheduledEnd && x.ScheduledEnd > form.ScheduledStart).ToListAsync();
         Require(!conflicts.Any(x => x.BayId == form.BayId), "This bay already has a work order in that time slot.");
@@ -330,7 +329,7 @@ public partial class OwnerController
         entry.HourlyRate = approved.UnitPrice;
         entry.DurationMinutes = timer ? 0 : form.Minutes;
         entry.EstimatedHours = Math.Round((entry.DurationMinutes ?? 0) / 60m, 2);
-        entry.ServiceCost = Math.Round((entry.EstimatedHours ?? 0) * (entry.HourlyRate ?? 0), 2, MidpointRounding.AwayFromZero);
+        entry.ServiceCost = LabourCost(entry);
         var allEntries = await _dbContext.ServiceEntries.Where(x => x.WorkOrderId == order.WorkOrderId).ToListAsync();
         if (form.ServiceEntryId == 0) allEntries.Add(entry);
         await ValidateApprovedLabour(order, allEntries);
@@ -368,10 +367,13 @@ public partial class OwnerController
             SegmentType = form.Transition == "Pause" ? "Pause" : "Work" });
         entry.DurationMinutes = (int)Math.Ceiling(segments.Where(x => x.SegmentType == "Work" && x.SegmentStart.HasValue).Sum(x => (x.SegmentEnd!.Value - x.SegmentStart!.Value).TotalMinutes));
         entry.EstimatedHours = Math.Round(entry.DurationMinutes.Value / 60m, 2);
-        entry.ServiceCost = Math.Round((entry.EstimatedHours ?? 0) * (entry.HourlyRate ?? 0), 2, MidpointRounding.AwayFromZero);
+        entry.ServiceCost = LabourCost(entry);
         WorkflowAudit("ServiceEntry", entry.ServiceEntryId, form.Transition + " timer", form.Notes);
         return RedirectToAction(nameof(LabourTimeTracking), new { workOrderId = entry.WorkOrderId });
     }, nameof(LabourTimeTracking));
+
+    private static decimal LabourCost(ServiceEntry entry) =>
+        Math.Round((entry.DurationMinutes ?? 0) * (entry.HourlyRate ?? 0) / 60m, 2, MidpointRounding.AwayFromZero);
 
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> DeleteLabour(WorkflowReasonForm form) => SaveWorkflow(async () =>
